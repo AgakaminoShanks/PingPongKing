@@ -21,3 +21,13 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Godot 4 generated files and exports
+.godot/
+*.translation
+export_credentials.cfg
+*.keystore
+*.jks
+*.apk
+*.aab
+
