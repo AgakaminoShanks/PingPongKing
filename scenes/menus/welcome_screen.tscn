@@ -25,6 +25,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 script = ExtResource("1_welcome")
 
 [node name="Background" type="ColorRect" parent="."]
@@ -34,6 +35,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 color = Color(0.0666667, 0.0823529, 0.145098, 1)
 
 [node name="SafeMargin" type="MarginContainer" parent="."]
@@ -43,6 +45,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 theme_override_constants/margin_left = 24
 theme_override_constants/margin_top = 32
 theme_override_constants/margin_right = 24
@@ -50,15 +53,20 @@ theme_override_constants/margin_bottom = 32
 
 [node name="ContentVBox" type="VBoxContainer" parent="SafeMargin"]
 layout_mode = 2
+mouse_filter = 2
 alignment = 1
 theme_override_constants/separation = 16
 
 [node name="ArcadeCard" type="PanelContainer" parent="SafeMargin/ContentVBox"]
+custom_minimum_size = Vector2(296, 0)
 layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_card")
 
 [node name="CardMargin" type="MarginContainer" parent="SafeMargin/ContentVBox/ArcadeCard"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/margin_left = 20
 theme_override_constants/margin_top = 24
 theme_override_constants/margin_right = 20
@@ -66,6 +74,7 @@ theme_override_constants/margin_bottom = 24
 
 [node name="CardColumn" type="VBoxContainer" parent="SafeMargin/ContentVBox/ArcadeCard/CardMargin"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 12
 
 [node name="StageBadge" type="Label" parent="SafeMargin/ContentVBox/ArcadeCard/CardMargin/CardColumn"]
@@ -95,6 +104,7 @@ autowrap_mode = 3
 [node name="Divider" type="ColorRect" parent="SafeMargin/ContentVBox/ArcadeCard/CardMargin/CardColumn"]
 custom_minimum_size = Vector2(0, 2)
 layout_mode = 2
+mouse_filter = 2
 color = Color(0.2, 0.254902, 0.333333, 1)
 
 [node name="SummaryLabel" type="Label" parent="SafeMargin/ContentVBox/ArcadeCard/CardMargin/CardColumn"]
@@ -108,10 +118,12 @@ autowrap_mode = 3
 
 [node name="InputStatusPanel" type="PanelContainer" parent="SafeMargin/ContentVBox/ArcadeCard/CardMargin/CardColumn"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_status")
 
 [node name="InputMargin" type="MarginContainer" parent="SafeMargin/ContentVBox/ArcadeCard/CardMargin/CardColumn/InputStatusPanel"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/margin_left = 12
 theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 12
@@ -119,6 +131,7 @@ theme_override_constants/margin_bottom = 10
 
 [node name="InputColumn" type="VBoxContainer" parent="SafeMargin/ContentVBox/ArcadeCard/CardMargin/CardColumn/InputStatusPanel/InputMargin"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 4
 
 [node name="ProviderLabel" type="Label" parent="SafeMargin/ContentVBox/ArcadeCard/CardMargin/CardColumn/InputStatusPanel/InputMargin/InputColumn"]
