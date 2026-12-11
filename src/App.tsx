@@ -177,8 +177,17 @@ export default function App() {
               Project Workspace &amp; Documentation
             </h1>
           </div>
-          <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
-            Status: Awaiting Creator Vision (No game concept assumed)
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs text-sky-200">
+              Stage 2 Package Ready · Godot 4.8
+            </span>
+            <a
+              href="/pingpongking-stage-2-core-pong.zip"
+              download="pingpongking-stage-2-core-pong.zip"
+              className="rounded-md border border-amber-400/50 bg-amber-500/20 px-3.5 py-1.5 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-500/30"
+            >
+              Download Stage 2 ZIP (19 files)
+            </a>
           </div>
         </div>
       </header>

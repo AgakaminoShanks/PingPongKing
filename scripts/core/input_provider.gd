@@ -3,8 +3,13 @@ extends RefCounted
 ## Base interface for pluggable input providers.
 ## Keeps raw input translation decoupled from gameplay and UI consumers.
 
+@warning_ignore("unused_signal")
 signal pointer_pressed(screen_pos: Vector2, normalized_pos: Vector2)
+
+@warning_ignore("unused_signal")
 signal pointer_moved(screen_pos: Vector2, normalized_pos: Vector2, delta: Vector2)
+
+@warning_ignore("unused_signal")
 signal pointer_released(screen_pos: Vector2, normalized_pos: Vector2)
 
 

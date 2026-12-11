@@ -1,0 +1,308 @@
+class_name MatchController
+extends Node2D
+## Coordinates Stage 2 single-player Pong match states, scoring, serve rules,
+## pause/resume, and restart without mixing UI rendering logic.
+
+signal state_changed(new_state: int)
+signal score_changed(player_score: int, ai_score: int)
+signal match_ended(player_won: bool, player_score: int, ai_score: int)
+signal exit_to_menu_requested
+
+enum MatchState {
+	READY_SERVE,
+	PLAYING,
+	POINT_SCORED,
+	PAUSED,
+	PLAYER_WON,
+	PLAYER_LOST,
+}
+
+@export var target_score: int = 5
+@export var serve_countdown_seconds: float = 1.2
+@export var point_pause_seconds: float = 0.65
+@export var opponent_name: String = "TRAINING BOT"
+@export var paddle_margin_x: float = 16.0
+
+var state: MatchState = MatchState.READY_SERVE
+var player_score: int = 0
+var ai_score: int = 0
+
+var _state_before_pause: MatchState = MatchState.READY_SERVE
+var _state_timer: float = 0.0
+var _next_serve_dir: int = 1
+var _serve_angle_sign: float = 1.0
+
+var _arena: Arena
+var _player_paddle: PlayerPaddle
+var _ai_paddle: AIPaddle
+var _ball: Ball
+var _hud: MatchHUD
+var _left_goal: Area2D
+var _right_goal: Area2D
+
+
+func _ready() -> void:
+	_bind_scene_nodes()
+	if _arena != null and _player_paddle != null and _ai_paddle != null and _ball != null:
+		start_new_match()
+
+
+func _exit_tree() -> void:
+	_disconnect_signals()
+
+
+func setup_dependencies(
+	arena: Arena,
+	player_paddle: PlayerPaddle,
+	ai_paddle: AIPaddle,
+	ball: Ball,
+	hud: MatchHUD = null,
+	left_goal: Area2D = null,
+	right_goal: Area2D = null
+) -> void:
+	_disconnect_signals()
+	_arena = arena
+	_player_paddle = player_paddle
+	_ai_paddle = ai_paddle
+	_ball = ball
+	_hud = hud
+	_left_goal = left_goal
+	_right_goal = right_goal
+	_connect_signals()
+
+
+func start_new_match() -> void:
+	player_score = 0
+	ai_score = 0
+	_next_serve_dir = 1
+	_serve_angle_sign = 1.0
+	_state_before_pause = MatchState.READY_SERVE
+
+	if _arena != null:
+		var center := _arena.get_center()
+		if _player_paddle != null:
+			_player_paddle.configure(_arena, Vector2(_arena.get_left_x() + paddle_margin_x, center.y))
+			_player_paddle.set_input_enabled(false)
+		if _ai_paddle != null:
+			_ai_paddle.configure(_arena, Vector2(_arena.get_right_x() - paddle_margin_x, center.y))
+			_ai_paddle.set_active(false)
+		if _ball != null:
+			_ball.configure(_arena)
+			_ball.set_active(false)
+
+	if _hud != null:
+		_hud.set_opponent_name(opponent_name, target_score)
+		_hud.set_scores(player_score, ai_score)
+		_hud.set_paused_visible(false)
+		_hud.hide_match_result()
+
+	score_changed.emit(player_score, ai_score)
+	_enter_serve_state()
+
+
+func pause_match() -> void:
+	if state != MatchState.READY_SERVE and state != MatchState.PLAYING and state != MatchState.POINT_SCORED:
+		return
+	_state_before_pause = state
+	_set_state(MatchState.PAUSED)
+	if _ball != null:
+		_ball.set_active(false)
+	if _player_paddle != null:
+		_player_paddle.set_input_enabled(false)
+	if _ai_paddle != null:
+		_ai_paddle.set_active(false)
+	if _hud != null:
+		_hud.set_paused_visible(true)
+
+
+func resume_match() -> void:
+	if state != MatchState.PAUSED:
+		return
+	if _hud != null:
+		_hud.set_paused_visible(false)
+	_set_state(_state_before_pause)
+	if state == MatchState.PLAYING:
+		if _ball != null:
+			_ball.set_active(true)
+		if _player_paddle != null:
+			_player_paddle.set_input_enabled(true)
+		if _ai_paddle != null:
+			_ai_paddle.set_active(true)
+
+
+func score_point(player_scored: bool) -> void:
+	if state != MatchState.PLAYING:
+		return
+
+	if _ball != null:
+		_ball.set_active(false)
+	if _player_paddle != null:
+		_player_paddle.set_input_enabled(false)
+	if _ai_paddle != null:
+		_ai_paddle.set_active(false)
+
+	if player_scored:
+		player_score += 1
+		# AI conceded the point, so serve travels toward AI (+1).
+		_next_serve_dir = 1
+	else:
+		ai_score += 1
+		# Player conceded the point, so serve travels toward Player (-1).
+		_next_serve_dir = -1
+
+	score_changed.emit(player_score, ai_score)
+	if _hud != null:
+		_hud.set_scores(player_score, ai_score)
+
+	if player_score >= target_score:
+		_set_state(MatchState.PLAYER_WON)
+		if _hud != null:
+			_hud.hide_center_banner()
+			_hud.show_match_result(true, player_score, ai_score)
+		match_ended.emit(true, player_score, ai_score)
+	elif ai_score >= target_score:
+		_set_state(MatchState.PLAYER_LOST)
+		if _hud != null:
+			_hud.hide_center_banner()
+			_hud.show_match_result(false, player_score, ai_score)
+		match_ended.emit(false, player_score, ai_score)
+	else:
+		_set_state(MatchState.POINT_SCORED)
+		_state_timer = point_pause_seconds
+		if _hud != null:
+			_hud.show_point_scored(player_scored)
+
+
+func _physics_process(delta: float) -> void:
+	step_match(delta)
+
+
+func step_match(delta: float) -> void:
+	match state:
+		MatchState.READY_SERVE:
+			_state_timer -= delta
+			if _hud != null:
+				_hud.show_serve_countdown(maxf(_state_timer, 0.0), _next_serve_dir)
+			if _state_timer <= 0.0:
+				_begin_rally()
+		MatchState.PLAYING:
+			if _ball != null and _ai_paddle != null:
+				_ai_paddle.update_ball_observation(_ball.global_position, _ball.velocity)
+			_check_goal_boundaries()
+		MatchState.POINT_SCORED:
+			_state_timer -= delta
+			if _state_timer <= 0.0:
+				_enter_serve_state()
+		_:
+			pass
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if state == MatchState.PAUSED:
+			resume_match()
+		elif state in [MatchState.READY_SERVE, MatchState.PLAYING, MatchState.POINT_SCORED]:
+			pause_match()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if state in [MatchState.READY_SERVE, MatchState.PLAYING, MatchState.POINT_SCORED]:
+			pause_match()
+
+
+func _enter_serve_state() -> void:
+	_set_state(MatchState.READY_SERVE)
+	_state_timer = serve_countdown_seconds
+	if _ball != null:
+		_ball.reset_to_center()
+	if _player_paddle != null:
+		_player_paddle.set_input_enabled(false)
+	if _ai_paddle != null:
+		_ai_paddle.set_active(false)
+	if _hud != null:
+		_hud.show_serve_countdown(_state_timer, _next_serve_dir)
+
+
+func _begin_rally() -> void:
+	_set_state(MatchState.PLAYING)
+	if _hud != null:
+		_hud.hide_center_banner()
+	if _player_paddle != null:
+		_player_paddle.set_input_enabled(true)
+	if _ai_paddle != null:
+		_ai_paddle.set_active(true)
+	if _ball != null:
+		_ball.launch_serve(_next_serve_dir, _serve_angle_sign)
+		_serve_angle_sign *= -1.0
+
+
+func _check_goal_boundaries() -> void:
+	if _ball == null or _arena == null or state != MatchState.PLAYING:
+		return
+	if _ball.global_position.x < _arena.get_left_x() - _ball.ball_radius:
+		score_point(false)
+	elif _ball.global_position.x > _arena.get_right_x() + _ball.ball_radius:
+		score_point(true)
+
+
+func _set_state(new_state: MatchState) -> void:
+	state = new_state
+	state_changed.emit(state)
+
+
+func _bind_scene_nodes() -> void:
+	var arena := get_node_or_null("Arena") as Arena
+	var player_paddle := get_node_or_null("PlayerPaddle") as PlayerPaddle
+	var ai_paddle := get_node_or_null("AIPaddle") as AIPaddle
+	var ball := get_node_or_null("Ball") as Ball
+	var hud := get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
+	var left_goal := get_node_or_null("Arena/LeftGoal") as Area2D
+	var right_goal := get_node_or_null("Arena/RightGoal") as Area2D
+	setup_dependencies(arena, player_paddle, ai_paddle, ball, hud, left_goal, right_goal)
+
+
+func _connect_signals() -> void:
+	if _left_goal != null and not _left_goal.body_entered.is_connected(_on_left_goal_body_entered):
+		_left_goal.body_entered.connect(_on_left_goal_body_entered)
+	if _right_goal != null and not _right_goal.body_entered.is_connected(_on_right_goal_body_entered):
+		_right_goal.body_entered.connect(_on_right_goal_body_entered)
+	if _hud != null:
+		if not _hud.pause_pressed.is_connected(pause_match):
+			_hud.pause_pressed.connect(pause_match)
+		if not _hud.resume_pressed.is_connected(resume_match):
+			_hud.resume_pressed.connect(resume_match)
+		if not _hud.restart_pressed.is_connected(start_new_match):
+			_hud.restart_pressed.connect(start_new_match)
+		if not _hud.menu_pressed.is_connected(_on_menu_pressed):
+			_hud.menu_pressed.connect(_on_menu_pressed)
+
+
+func _disconnect_signals() -> void:
+	if _left_goal != null and _left_goal.body_entered.is_connected(_on_left_goal_body_entered):
+		_left_goal.body_entered.disconnect(_on_left_goal_body_entered)
+	if _right_goal != null and _right_goal.body_entered.is_connected(_on_right_goal_body_entered):
+		_right_goal.body_entered.disconnect(_on_right_goal_body_entered)
+	if _hud != null:
+		if _hud.pause_pressed.is_connected(pause_match):
+			_hud.pause_pressed.disconnect(pause_match)
+		if _hud.resume_pressed.is_connected(resume_match):
+			_hud.resume_pressed.disconnect(resume_match)
+		if _hud.restart_pressed.is_connected(start_new_match):
+			_hud.restart_pressed.disconnect(start_new_match)
+		if _hud.menu_pressed.is_connected(_on_menu_pressed):
+			_hud.menu_pressed.disconnect(_on_menu_pressed)
+
+
+func _on_left_goal_body_entered(body: Node2D) -> void:
+	if body == _ball:
+		score_point(false)
+
+
+func _on_right_goal_body_entered(body: Node2D) -> void:
+	if body == _ball:
+		score_point(true)
+
+
+func _on_menu_pressed() -> void:
+	exit_to_menu_requested.emit()
