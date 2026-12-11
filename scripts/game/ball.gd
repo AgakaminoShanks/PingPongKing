@@ -100,7 +100,7 @@ func _handle_collision(collision: KinematicCollision2D) -> void:
 		var out_x := -1.0 if side > 0 else 1.0
 
 		# Avoid pulling the ball back if it is already behind the paddle's outer edge.
-		var in_front_of_back_edge := (
+		var in_front_of_back_edge: bool = (
 			(side < 0 and global_position.x >= collider.global_position.x - half_w)
 			or (side > 0 and global_position.x <= collider.global_position.x + half_w)
 		)
