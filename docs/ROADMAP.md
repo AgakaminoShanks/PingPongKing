@@ -1,25 +1,42 @@
 # PingPongKing — Development Roadmap
 
-> Status: Planning. Build and validate one stage at a time.
+> Status: Planning. Android-first. Implement and validate one stage at a time.
+
+## Approved technical direction
+- [x] Primary target: Android mobile.
+- [x] Engine: Godot 4.x stable.
+- [x] Language: GDScript.
+- [x] Game type: 2D arcade Pong.
+- [ ] Confirm final screen orientation after testing the first playable prototype.
+- [ ] Validate Android export and physical-device test workflow.
+
+## Development collaboration
+- Google AI Studio (Gemini) is the implementation workspace/agent.
+- ChatGPT acts as game director, requirements designer, reviewer, and testing/planning partner.
+- GitHub `AgakaminoShanks/PingPongKing` is the shared source of truth.
+- Each stage must have a bounded prompt, acceptance criteria, test evidence, and review before moving forward.
 
 ## Stage 0 — Vision and design alignment
 - [x] Capture the creator's initial concept.
 - [x] Establish arcade Pong, pixel-art, themed campaign direction.
 - [x] Record the 10-world / 10-level campaign target.
 - [x] Record initial power-up and AI ideas.
-- [ ] Confirm platform, orientation, and input.
+- [x] Confirm Android as the first target.
+- [x] Confirm Godot 4 and GDScript.
 - [ ] Review and approve the proposed theme list and campaign structure.
+- [ ] Confirm final orientation and preferred touch-control behaviour through prototype testing.
 
-**Exit criteria:** Creator approves the initial design direction and target platform.
+**Exit criteria:** Initial game direction, engine, language, and first target platform are approved.
 
 ## Stage 1 — Technical foundation
-- [ ] Select engine and supported target platform based on requirements.
-- [ ] Create a clean, runnable project.
-- [ ] Establish scene/screen structure and input abstraction.
-- [ ] Establish asset, audio, and test conventions.
-- [ ] Add a repeatable build/run workflow.
+- [ ] Create a clean, runnable Godot 4 project.
+- [ ] Establish Android-compatible project settings and input abstraction.
+- [ ] Establish scene, script, asset, audio, and validation conventions.
+- [ ] Add a repeatable desktop run and Android debug-export workflow.
+- [ ] Verify the project launches; document any Android SDK/export prerequisites.
+- [ ] Connect work to the correct GitHub repository and stage branch.
 
-**Exit criteria:** Project launches reliably and can be tested on the target platform.
+**Exit criteria:** Project opens and runs reliably, and the Android build workflow is documented and validated as far as the available environment permits.
 
 ## Stage 2 — Core Pong prototype
 - [ ] Player paddle movement.
@@ -30,7 +47,7 @@
 - [ ] Basic match UI.
 - [ ] Tune speed, responsiveness, and match duration.
 
-**Exit criteria:** A complete, enjoyable Pong match works with no power-ups or decorative effects.
+**Exit criteria:** A complete, enjoyable Pong match works with no power-ups or decorative effects and can be tested on Android.
 
 ## Stage 3 — AI and difficulty framework
 - [ ] Configurable AI profiles.
@@ -91,7 +108,6 @@
 **Exit criteria:** Full campaign is stable, understandable, and ready for the agreed distribution target.
 
 ## Development discipline
-
 - Do not skip ahead to mass content production before the core match is enjoyable.
 - Keep each stage small, testable, and reviewable.
 - Play the build after meaningful gameplay changes.
