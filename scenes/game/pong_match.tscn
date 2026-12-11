@@ -1,0 +1,468 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="Script" path="res://scripts/game/match_controller.gd" id="1_match"]
+[ext_resource type="Script" path="res://scripts/game/arena.gd" id="2_arena"]
+[ext_resource type="Script" path="res://scripts/game/player_paddle.gd" id="3_player"]
+[ext_resource type="Script" path="res://scripts/game/ai_paddle.gd" id="4_ai"]
+[ext_resource type="Script" path="res://scripts/game/ball.gd" id="5_ball"]
+[ext_resource type="Script" path="res://scripts/ui/match_hud.gd" id="6_hud"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall"]
+size = Vector2(360, 8)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_goal"]
+size = Vector2(24, 524)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_paddle"]
+size = Vector2(10, 68)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ball"]
+size = Vector2(10, 10)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_top_hud"]
+bg_color = Color(0.0666667, 0.0901961, 0.168627, 1)
+border_width_bottom = 2
+border_color = Color(0.184314, 0.254902, 0.368627, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_modal"]
+bg_color = Color(0.0941176, 0.12549, 0.219608, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.219608, 0.741176, 0.972549, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button"]
+bg_color = Color(0.117647, 0.160784, 0.278431, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.219608, 0.741176, 0.972549, 1)
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_hover"]
+bg_color = Color(0.172549, 0.239216, 0.4, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.984314, 0.74902, 0.141176, 1)
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+
+[node name="PongMatch" type="Node2D"]
+script = ExtResource("1_match")
+
+[node name="Arena" type="Node2D" parent="."]
+script = ExtResource("2_arena")
+
+[node name="OuterBackdrop" type="ColorRect" parent="Arena"]
+offset_left = -200.0
+offset_top = -200.0
+offset_right = 560.0
+offset_bottom = 960.0
+mouse_filter = 2
+color = Color(0.0509804, 0.0666667, 0.121569, 1)
+
+[node name="PlayfieldFill" type="ColorRect" parent="Arena"]
+offset_left = 12.0
+offset_top = 100.0
+offset_right = 348.0
+offset_bottom = 616.0
+mouse_filter = 2
+color = Color(0.0784314, 0.105882, 0.196078, 1)
+
+[node name="CenterLine" type="ColorRect" parent="Arena"]
+offset_left = 179.0
+offset_top = 108.0
+offset_right = 181.0
+offset_bottom = 608.0
+mouse_filter = 2
+color = Color(0.164706, 0.219608, 0.341176, 1)
+
+[node name="LeftGoalLine" type="ColorRect" parent="Arena"]
+offset_left = 10.0
+offset_top = 100.0
+offset_right = 12.0
+offset_bottom = 616.0
+mouse_filter = 2
+color = Color(0.219608, 0.741176, 0.972549, 0.35)
+
+[node name="RightGoalLine" type="ColorRect" parent="Arena"]
+offset_left = 348.0
+offset_top = 100.0
+offset_right = 350.0
+offset_bottom = 616.0
+mouse_filter = 2
+color = Color(0.984314, 0.443137, 0.521569, 0.35)
+
+[node name="TopWallVisual" type="ColorRect" parent="Arena"]
+offset_left = 10.0
+offset_top = 92.0
+offset_right = 350.0
+offset_bottom = 100.0
+mouse_filter = 2
+color = Color(0.219608, 0.741176, 0.972549, 1)
+
+[node name="BottomWallVisual" type="ColorRect" parent="Arena"]
+offset_left = 10.0
+offset_top = 616.0
+offset_right = 350.0
+offset_bottom = 624.0
+mouse_filter = 2
+color = Color(0.219608, 0.741176, 0.972549, 1)
+
+[node name="TopWall" type="StaticBody2D" parent="Arena"]
+position = Vector2(180, 96)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Arena/TopWall"]
+shape = SubResource("RectangleShape2D_wall")
+
+[node name="BottomWall" type="StaticBody2D" parent="Arena"]
+position = Vector2(180, 620)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Arena/BottomWall"]
+shape = SubResource("RectangleShape2D_wall")
+
+[node name="LeftGoal" type="Area2D" parent="Arena"]
+position = Vector2(-8, 358)
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Arena/LeftGoal"]
+shape = SubResource("RectangleShape2D_goal")
+
+[node name="RightGoal" type="Area2D" parent="Arena"]
+position = Vector2(368, 358)
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Arena/RightGoal"]
+shape = SubResource("RectangleShape2D_goal")
+
+[node name="PlayerPaddle" type="CharacterBody2D" parent="."]
+position = Vector2(28, 358)
+script = ExtResource("3_player")
+
+[node name="Visual" type="ColorRect" parent="PlayerPaddle"]
+offset_left = -5.0
+offset_top = -34.0
+offset_right = 5.0
+offset_bottom = 34.0
+mouse_filter = 2
+color = Color(0.219608, 0.741176, 0.972549, 1)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="PlayerPaddle"]
+shape = SubResource("RectangleShape2D_paddle")
+
+[node name="AIPaddle" type="CharacterBody2D" parent="."]
+position = Vector2(332, 358)
+script = ExtResource("4_ai")
+
+[node name="Visual" type="ColorRect" parent="AIPaddle"]
+offset_left = -5.0
+offset_top = -34.0
+offset_right = 5.0
+offset_bottom = 34.0
+mouse_filter = 2
+color = Color(0.984314, 0.443137, 0.521569, 1)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="AIPaddle"]
+shape = SubResource("RectangleShape2D_paddle")
+
+[node name="Ball" type="CharacterBody2D" parent="."]
+position = Vector2(180, 358)
+script = ExtResource("5_ball")
+
+[node name="Visual" type="ColorRect" parent="Ball"]
+offset_left = -5.0
+offset_top = -5.0
+offset_right = 5.0
+offset_bottom = 5.0
+mouse_filter = 2
+color = Color(0.980392, 0.8, 0.0823529, 1)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ball"]
+shape = SubResource("RectangleShape2D_ball")
+
+[node name="HUDLayer" type="CanvasLayer" parent="."]
+
+[node name="MatchHUD" type="Control" parent="HUDLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("6_hud")
+
+[node name="TopBarPanel" type="PanelContainer" parent="HUDLayer/MatchHUD"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 84.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_top_hud")
+
+[node name="TopBarMargin" type="MarginContainer" parent="HUDLayer/MatchHUD/TopBarPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="TopBarHBox" type="HBoxContainer" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="PlayerScoreBox" type="VBoxContainer" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin/TopBarHBox"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="PlayerTag" type="Label" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin/TopBarHBox/PlayerScoreBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.219608, 0.741176, 0.972549, 1)
+theme_override_font_sizes/font_size = 10
+text = "YOU"
+horizontal_alignment = 1
+
+[node name="PlayerScoreLabel" type="Label" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin/TopBarHBox/PlayerScoreBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.972549, 0.980392, 0.988235, 1)
+theme_override_font_sizes/font_size = 26
+text = "0"
+horizontal_alignment = 1
+
+[node name="CenterInfoBox" type="VBoxContainer" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin/TopBarHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 2
+
+[node name="OpponentLabel" type="Label" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin/TopBarHBox/CenterInfoBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.984314, 0.74902, 0.141176, 1)
+theme_override_font_sizes/font_size = 11
+text = "VS TRAINING BOT"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="TargetLabel" type="Label" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin/TopBarHBox/CenterInfoBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.580392, 0.639216, 0.721569, 1)
+theme_override_font_sizes/font_size = 10
+text = "FIRST TO 5"
+horizontal_alignment = 1
+
+[node name="AIScoreBox" type="VBoxContainer" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin/TopBarHBox"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="AITag" type="Label" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin/TopBarHBox/AIScoreBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.984314, 0.443137, 0.521569, 1)
+theme_override_font_sizes/font_size = 10
+text = "AI"
+horizontal_alignment = 1
+
+[node name="AIScoreLabel" type="Label" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin/TopBarHBox/AIScoreBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.972549, 0.980392, 0.988235, 1)
+theme_override_font_sizes/font_size = 26
+text = "0"
+horizontal_alignment = 1
+
+[node name="PauseButton" type="Button" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin/TopBarHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.972549, 0.980392, 0.988235, 1)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_button_hover")
+text = "II"
+
+[node name="CenterBanner" type="Label" parent="HUDLayer/MatchHUD"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -130.0
+offset_top = -12.0
+offset_right = 130.0
+offset_bottom = 68.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.984314, 0.74902, 0.141176, 1)
+theme_override_font_sizes/font_size = 18
+text = "SERVE -> AI
+3"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PauseOverlay" type="ColorRect" parent="HUDLayer/MatchHUD"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0235294, 0.0352941, 0.0705882, 0.784314)
+
+[node name="PauseCenter" type="CenterContainer" parent="HUDLayer/MatchHUD/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="PauseCard" type="PanelContainer" parent="HUDLayer/MatchHUD/PauseOverlay/PauseCenter"]
+custom_minimum_size = Vector2(248, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="PauseMargin" type="MarginContainer" parent="HUDLayer/MatchHUD/PauseOverlay/PauseCenter/PauseCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 20
+
+[node name="PauseVBox" type="VBoxContainer" parent="HUDLayer/MatchHUD/PauseOverlay/PauseCenter/PauseCard/PauseMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PauseTitle" type="Label" parent="HUDLayer/MatchHUD/PauseOverlay/PauseCenter/PauseCard/PauseMargin/PauseVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.972549, 0.980392, 0.988235, 1)
+theme_override_font_sizes/font_size = 20
+text = "PAUSED"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="HUDLayer/MatchHUD/PauseOverlay/PauseCenter/PauseCard/PauseMargin/PauseVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.972549, 0.980392, 0.988235, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_button_hover")
+text = "RESUME"
+
+[node name="PauseRestartButton" type="Button" parent="HUDLayer/MatchHUD/PauseOverlay/PauseCenter/PauseCard/PauseMargin/PauseVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.972549, 0.980392, 0.988235, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_button_hover")
+text = "RESTART MATCH"
+
+[node name="PauseMenuButton" type="Button" parent="HUDLayer/MatchHUD/PauseOverlay/PauseCenter/PauseCard/PauseMargin/PauseVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.796078, 0.835294, 0.882353, 1)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_button_hover")
+text = "TITLE SCREEN"
+
+[node name="ResultOverlay" type="ColorRect" parent="HUDLayer/MatchHUD"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0235294, 0.0352941, 0.0705882, 0.843137)
+
+[node name="ResultCenter" type="CenterContainer" parent="HUDLayer/MatchHUD/ResultOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ResultCard" type="PanelContainer" parent="HUDLayer/MatchHUD/ResultOverlay/ResultCenter"]
+custom_minimum_size = Vector2(256, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="ResultMargin" type="MarginContainer" parent="HUDLayer/MatchHUD/ResultOverlay/ResultCenter/ResultCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 22
+
+[node name="ResultVBox" type="VBoxContainer" parent="HUDLayer/MatchHUD/ResultOverlay/ResultCenter/ResultCard/ResultMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ResultTitleLabel" type="Label" parent="HUDLayer/MatchHUD/ResultOverlay/ResultCenter/ResultCard/ResultMargin/ResultVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.984314, 0.74902, 0.141176, 1)
+theme_override_font_sizes/font_size = 24
+text = "YOU WIN!"
+horizontal_alignment = 1
+
+[node name="FinalScoreLabel" type="Label" parent="HUDLayer/MatchHUD/ResultOverlay/ResultCenter/ResultCard/ResultMargin/ResultVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.796078, 0.835294, 0.882353, 1)
+theme_override_font_sizes/font_size = 13
+text = "FINAL SCORE  5 - 0"
+horizontal_alignment = 1
+
+[node name="ResultRestartButton" type="Button" parent="HUDLayer/MatchHUD/ResultOverlay/ResultCenter/ResultCard/ResultMargin/ResultVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.972549, 0.980392, 0.988235, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_button_hover")
+text = "PLAY AGAIN"
+
+[node name="ResultMenuButton" type="Button" parent="HUDLayer/MatchHUD/ResultOverlay/ResultCenter/ResultCard/ResultMargin/ResultVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.796078, 0.835294, 0.882353, 1)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_button_hover")
+text = "TITLE SCREEN"
