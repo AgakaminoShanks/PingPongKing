@@ -1,12 +1,14 @@
 extends SceneTree
-## Focused headless verification script for Stage 4A Campaign Architecture & Progression.
+## Focused headless verification script for Stage 4A/4B Campaign & World Theme Architecture.
 ## Run with: godot --headless --path . --script res://tests/test_campaign.gd
 
 const MAIN_SCENE_PATH := "res://scenes/main/main.tscn"
+const PONG_MATCH_SCENE_PATH := "res://scenes/game/pong_match.tscn"
 const TEST_SAVE_PATH := "user://test_campaign_stage4a.json"
 const TEST_CORRUPT_SAVE_PATH := "user://test_campaign_stage4a_corrupt.json"
 const TEST_BACKUP_SAVE_PATH := "user://test_campaign_stage4a_backup.json"
 const TEST_NAV_SAVE_PATH := "user://test_campaign_stage4a_nav.json"
+const TEST_COMPAT_SAVE_PATH := "user://test_campaign_stage4b_compat.json"
 const MatchControllerScript := preload("res://scripts/game/match_controller.gd")
 
 
@@ -21,16 +23,17 @@ func _run_all_tests() -> void:
 		and _test_starter_locks_and_selection_guards()
 		and _test_progression_unlock_replay_and_w10_boundary()
 		and _test_persistence_validation_and_backup_recovery()
+		and _test_stage_4b_themes_and_world_1()
 		and _test_end_to_end_navigation_and_match_lifecycle()
 	)
 	_cleanup_save_files()
 	if passed:
-		print("All Stage 4A campaign architecture & progression tests passed.")
+		print("All Stage 4A & Stage 4B campaign and world theme tests passed.")
 	quit(0 if passed else 1)
 
 
 func _cleanup_save_files() -> void:
-	for base_path in [TEST_SAVE_PATH, TEST_CORRUPT_SAVE_PATH, TEST_BACKUP_SAVE_PATH, TEST_NAV_SAVE_PATH]:
+	for base_path in [TEST_SAVE_PATH, TEST_CORRUPT_SAVE_PATH, TEST_BACKUP_SAVE_PATH, TEST_NAV_SAVE_PATH, TEST_COMPAT_SAVE_PATH]:
 		for path in [base_path, "%s.bak" % base_path, "%s.tmp" % base_path]:
 			if FileAccess.file_exists(path):
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -340,6 +343,16 @@ func _test_end_to_end_navigation_and_match_lifecycle() -> bool:
 		root.remove_child(main_node)
 		main_node.free()
 		return false
+	if quick_match.get_active_theme_id() != WorldThemeCatalog.QUICK_MATCH_THEME_ID or quick_match.get_active_environment_id() != WorldThemeCatalog.QUICK_MATCH_ENV_ID:
+		push_error("Quick Match must stay isolated on neutral arcade theme.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if quick_match.get_theme_renderer() == null or quick_match.get_theme_renderer().visible:
+		push_error("Quick Match WorldThemeRenderer must remain hidden.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
 
 	for _p in range(5):
 		if quick_match.state != MatchControllerScript.MatchState.PLAYING:
@@ -426,8 +439,18 @@ func _test_end_to_end_navigation_and_match_lifecycle() -> bool:
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if campaign_match.opponent_name != "PUMPKIN ROOKIE":
-		push_error("Expected w1_l01 opponent PUMPKIN ROOKIE, got %s." % campaign_match.opponent_name)
+	if campaign_match.opponent_name != "DOCKING DRONE":
+		push_error("Expected w1_l01 opponent DOCKING DRONE, got %s." % campaign_match.opponent_name)
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if campaign_match.get_active_theme_id() != WorldThemeCatalog.WORLD_1_THEME_ID or campaign_match.get_active_environment_id() != "w1_docking_bay":
+		push_error("Expected w1_l01 Alien Spaceship docking bay theme, got %s / %s." % [campaign_match.get_active_theme_id(), campaign_match.get_active_environment_id()])
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if campaign_match.get_theme_renderer() == null or not campaign_match.get_theme_renderer().visible:
+		push_error("Expected WorldThemeRenderer to be visible during World 1 campaign match.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -550,4 +573,163 @@ func _test_end_to_end_navigation_and_match_lifecycle() -> bool:
 
 	root.remove_child(main_node)
 	main_node.free()
+	return true
+
+
+func _test_stage_4b_themes_and_world_1() -> bool:
+	_cleanup_save_files()
+	var manager := CampaignManager.new(TEST_COMPAT_SAVE_PATH)
+	var world_1 := manager.get_world("world_01")
+	if world_1 == null:
+		push_error("Missing world_01 in CampaignManager.")
+		return false
+	if world_1.world_name != "Alien Spaceship" or world_1.theme_id != WorldThemeCatalog.WORLD_1_THEME_ID or world_1.is_placeholder:
+		push_error("world_01 metadata did not match Alien Spaceship requirements.")
+		return false
+
+	var w1_theme := WorldThemeCatalog.get_theme_for_world("world_01")
+	if w1_theme == null or w1_theme.theme_id != WorldThemeCatalog.WORLD_1_THEME_ID:
+		push_error("WorldThemeCatalog failed to load alien_spaceship theme for world_01.")
+		return false
+	if w1_theme.get_environment_ids().size() != 10:
+		push_error("Expected 10 World 1 environment configs, got %d." % w1_theme.get_environment_ids().size())
+		return false
+
+	# Verify all 10 World 1 levels have distinct names, opponents, environments, variants, and progressive tuning.
+	var seen_envs: Dictionary = {}
+	var seen_names: Dictionary = {}
+	var seen_opponents: Dictionary = {}
+	var prev_ai_speed := 0.0
+	var prev_ball_speed := 0.0
+	var prev_dead_zone := 999.0
+
+	for idx in range(world_1.levels.size()):
+		var lvl := world_1.levels[idx]
+		var expected_env := WorldThemeCatalog.WORLD_1_ENVIRONMENT_IDS[idx]
+		if lvl.environment_id != expected_env or not WorldThemeCatalog.validate_environment_id("world_01", lvl.environment_id):
+			push_error("Invalid environment_id on %s: %s" % [lvl.level_id, lvl.environment_id])
+			return false
+		if seen_envs.has(lvl.environment_id) or seen_names.has(lvl.level_name) or seen_opponents.has(lvl.get_opponent_name()):
+			push_error("Duplicate environment, level name, or opponent detected at %s." % lvl.level_id)
+			return false
+		seen_envs[lvl.environment_id] = true
+		seen_names[lvl.level_name] = true
+		seen_opponents[lvl.get_opponent_name()] = true
+
+		var cfg := lvl.get_gameplay_config()
+		var ai_spd := float(cfg["ai_max_speed"])
+		var ball_spd := float(cfg["ball_starting_speed"])
+		var dead_z := float(cfg["ai_dead_zone"])
+		if ai_spd <= prev_ai_speed or ball_spd <= prev_ball_speed or dead_z > prev_dead_zone:
+			push_error("Expected progressive difficulty scaling at %s." % lvl.level_id)
+			return false
+		prev_ai_speed = ai_spd
+		prev_ball_speed = ball_spd
+		prev_dead_zone = dead_z
+
+		if idx < 9 and lvl.target_score != 5:
+			push_error("Expected World 1 level %d target_score == 5." % (idx + 1))
+			return false
+		if idx == 9 and (lvl.target_score != 7 or lvl.get_opponent_name() != "THE XENO OVERLORD"):
+			push_error("Expected w1_l10 boss encounter THE XENO OVERLORD with target_score == 7.")
+			return false
+
+	# Fallback safety checks for unknown environment / placeholder world / empty world.
+	var fallback_env := WorldThemeCatalog.resolve_presentation("world_01", "missing_env_id")
+	if not w1_theme.has_environment(str(fallback_env["environment_id"])):
+		push_error("Unknown environment fallback failed for world_01.")
+		return false
+	var w2_pres := WorldThemeCatalog.resolve_presentation("world_02", "")
+	if (w2_pres["theme"] as WorldThemeData).theme_id != "placeholder_world_02":
+		push_error("Expected placeholder theme for world_02.")
+		return false
+	var qm_pres := WorldThemeCatalog.resolve_presentation("", "")
+	if (qm_pres["theme"] as WorldThemeData).theme_id != WorldThemeCatalog.QUICK_MATCH_THEME_ID:
+		push_error("Expected arcade_classic Quick Match fallback theme.")
+		return false
+
+	# Scene-level verification across Quick Match + all 10 World 1 environments.
+	var match_packed := load(PONG_MATCH_SCENE_PATH) as PackedScene
+	if match_packed == null:
+		push_error("Failed to load %s" % PONG_MATCH_SCENE_PATH)
+		return false
+	var match_node := match_packed.instantiate() as MatchController
+	if match_node == null:
+		push_error("Failed to instantiate PongMatch.")
+		return false
+
+	root.add_child(match_node)
+	match_node.configure_quick_match()
+	var arena := match_node.get_node_or_null("Arena") as Arena
+	var renderer := match_node.get_theme_renderer()
+	if arena == null or renderer == null:
+		push_error("Missing Arena or WorldThemeRenderer in PongMatch.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	var baseline_rect := arena.get_playfield_rect()
+	if renderer.visible or renderer.get_active_variant_key() != "none" or match_node.target_score != 5 or match_node.opponent_name != "TRAINING BOT":
+		push_error("Quick Match isolation check failed on PongMatch scene.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	var seen_variants: Dictionary = {}
+	for lvl in world_1.levels:
+		match_node.configure_campaign_level(world_1, lvl)
+		if match_node.get_active_theme_id() != WorldThemeCatalog.WORLD_1_THEME_ID:
+			push_error("Expected alien_spaceship active theme on %s." % lvl.level_id)
+			root.remove_child(match_node)
+			match_node.free()
+			return false
+		if match_node.get_active_environment_id() != lvl.environment_id or not renderer.visible:
+			push_error("Theme renderer failed to activate environment %s." % lvl.environment_id)
+			root.remove_child(match_node)
+			match_node.free()
+			return false
+		var variant_key := renderer.get_active_variant_key()
+		if variant_key == "none" or seen_variants.has(variant_key):
+			push_error("Expected unique non-empty renderer variant for %s, got %s." % [lvl.level_id, variant_key])
+			root.remove_child(match_node)
+			match_node.free()
+			return false
+		seen_variants[variant_key] = true
+		if arena.get_playfield_rect() != baseline_rect:
+			push_error("Theme application altered Arena playfield dimensions on %s." % lvl.level_id)
+			root.remove_child(match_node)
+			match_node.free()
+			return false
+
+	root.remove_child(match_node)
+	match_node.free()
+
+	# Save-compatibility verification: pre-existing Stage 4A world_01 save continues loading cleanly.
+	var legacy_payload := {
+		"version": 1,
+		"unlocked_world_ids": ["world_01"],
+		"unlocked_level_ids": ["w1_l01", "w1_l02", "w1_l03"],
+		"completed_level_ids": ["w1_l01", "w1_l02"],
+		"best_scores": {
+			"w1_l01": {"player_score": 5, "ai_score": 1},
+			"w1_l02": {"player_score": 5, "ai_score": 3},
+		},
+		"last_world_id": "world_01",
+		"last_level_id": "w1_l03",
+	}
+	var fw := FileAccess.open(TEST_COMPAT_SAVE_PATH, FileAccess.WRITE)
+	if fw == null:
+		push_error("Failed creating Stage 4A compatibility save test file.")
+		return false
+	fw.store_string(JSON.stringify(legacy_payload))
+	fw.close()
+
+	var compat_mgr := CampaignManager.new(TEST_COMPAT_SAVE_PATH)
+	if not compat_mgr.is_level_completed("w1_l01") or not compat_mgr.is_level_completed("w1_l02") or not compat_mgr.is_level_unlocked("w1_l03"):
+		push_error("Stage 4A world_01 save compatibility broke under Alien Spaceship World 1.")
+		return false
+	if compat_mgr.get_current_level_id() != "w1_l03":
+		push_error("Stage 4A last_level_id did not preserve cleanly across World 1 theme update.")
+		return false
+
 	return true

@@ -6,6 +6,7 @@ extends Resource
 @export var world_name: String = ""
 @export var world_description: String = ""
 @export var world_order: int = 1
+@export var theme_id: String = ""
 @export var required_world_id: String = ""
 @export var required_level_id: String = ""
 @export var levels: Array[CampaignLevelData] = []

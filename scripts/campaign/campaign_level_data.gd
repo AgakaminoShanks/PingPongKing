@@ -20,6 +20,7 @@ enum ObjectiveType {
 @export var level_name: String = ""
 @export var difficulty: int = 1
 @export var target_score: int = 5
+@export var environment_id: String = ""
 @export var objective_type: ObjectiveType = ObjectiveType.WIN_MATCH
 @export var objective_config: Dictionary = {}
 @export var opponent_config: Dictionary = {}
@@ -50,6 +51,7 @@ func get_gameplay_config() -> Dictionary:
 	return {
 		"level_id": level_id,
 		"world_id": world_id,
+		"environment_id": environment_id,
 		"target_score": maxi(target_score, 1),
 		"opponent_name": get_opponent_name(),
 		"ai_max_speed": float(opponent_config.get("ai_max_speed", 200.0)),

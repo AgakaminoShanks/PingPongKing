@@ -42,8 +42,11 @@ var campaign_world_id: String = ""
 var campaign_level_id: String = ""
 var campaign_level_code: String = ""
 var campaign_level_name: String = ""
+var campaign_environment_id: String = ""
 var campaign_objective_type: int = CampaignLevelData.ObjectiveType.WIN_MATCH
 var campaign_objective_config: Dictionary = {}
+var _active_theme_id: String = WorldThemeCatalog.QUICK_MATCH_THEME_ID
+var _active_environment_id: String = WorldThemeCatalog.QUICK_MATCH_ENV_ID
 var _has_explicit_config: bool = false
 var _pending_opponent_config: Dictionary = {}
 var _match_result_emitted: bool = false
@@ -64,6 +67,8 @@ var _ball: Ball
 var _hud: MatchHUD
 var _left_goal: Area2D
 var _right_goal: Area2D
+var _theme_renderer: WorldThemeRenderer
+var _visual_nodes: Dictionary = {}
 
 
 func _ready() -> void:
@@ -82,8 +87,11 @@ func configure_quick_match() -> void:
 	campaign_level_id = ""
 	campaign_level_code = ""
 	campaign_level_name = ""
+	campaign_environment_id = ""
 	campaign_objective_type = CampaignLevelData.ObjectiveType.WIN_MATCH
 	campaign_objective_config = {}
+	_active_theme_id = WorldThemeCatalog.QUICK_MATCH_THEME_ID
+	_active_environment_id = WorldThemeCatalog.QUICK_MATCH_ENV_ID
 	target_score = DEFAULT_TARGET_SCORE
 	opponent_name = DEFAULT_OPPONENT_NAME
 	_pending_opponent_config = {}
@@ -101,8 +109,13 @@ func configure_campaign_level(world_data: CampaignWorldData, level_data: Campaig
 	campaign_level_id = level_data.level_id
 	campaign_level_code = level_data.get_display_code()
 	campaign_level_name = level_data.level_name
+	campaign_environment_id = level_data.environment_id
 	campaign_objective_type = level_data.objective_type
 	campaign_objective_config = level_data.objective_config.duplicate(true)
+	var presentation := WorldThemeCatalog.resolve_presentation(campaign_world_id, campaign_environment_id)
+	var resolved_theme := presentation.get("theme", null) as WorldThemeData
+	_active_theme_id = resolved_theme.theme_id if resolved_theme != null else WorldThemeCatalog.QUICK_MATCH_THEME_ID
+	_active_environment_id = str(presentation.get("environment_id", WorldThemeCatalog.QUICK_MATCH_ENV_ID))
 	target_score = maxi(level_data.target_score, 1)
 	opponent_name = level_data.get_opponent_name()
 	_pending_opponent_config = level_data.opponent_config.duplicate(true)
@@ -115,6 +128,18 @@ func is_campaign_match() -> bool:
 	return match_mode == MatchMode.CAMPAIGN_MATCH
 
 
+func get_active_theme_id() -> String:
+	return _active_theme_id
+
+
+func get_active_environment_id() -> String:
+	return _active_environment_id
+
+
+func get_theme_renderer() -> WorldThemeRenderer:
+	return _theme_renderer
+
+
 func get_campaign_context() -> Dictionary:
 	return {
 		"match_mode": match_mode,
@@ -122,6 +147,9 @@ func get_campaign_context() -> Dictionary:
 		"level_id": campaign_level_id,
 		"level_code": campaign_level_code,
 		"level_name": campaign_level_name,
+		"environment_id": campaign_environment_id,
+		"theme_id": _active_theme_id,
+		"resolved_environment_id": _active_environment_id,
 		"objective_type": campaign_objective_type,
 		"objective_supported": campaign_objective_type == CampaignLevelData.ObjectiveType.WIN_MATCH,
 		"objective_config": campaign_objective_config.duplicate(true),
@@ -188,11 +216,48 @@ func _apply_match_configuration() -> void:
 		if _ball != null:
 			_ball.starting_speed = maxf(float(_pending_opponent_config.get("ball_starting_speed", DEFAULT_BALL_STARTING_SPEED)), 80.0)
 			_ball.speed_increment = maxf(float(_pending_opponent_config.get("ball_speed_increment", DEFAULT_BALL_SPEED_INCREMENT)), 0.0)
+	_apply_theme_presentation()
 	if _hud != null:
 		if match_mode == MatchMode.CAMPAIGN_MATCH:
 			_hud.set_match_context(campaign_level_code, "LEVEL SELECT")
 		else:
 			_hud.set_match_context("", "MAIN MENU")
+
+
+func _apply_theme_presentation() -> void:
+	var presentation: Dictionary
+	if match_mode == MatchMode.CAMPAIGN_MATCH and not campaign_world_id.is_empty():
+		presentation = WorldThemeCatalog.resolve_presentation(campaign_world_id, campaign_environment_id)
+	else:
+		presentation = WorldThemeCatalog.resolve_presentation("", WorldThemeCatalog.QUICK_MATCH_ENV_ID)
+
+	var theme := presentation.get("theme", null) as WorldThemeData
+	var env_id := str(presentation.get("environment_id", WorldThemeCatalog.QUICK_MATCH_ENV_ID))
+	_active_theme_id = theme.theme_id if theme != null else WorldThemeCatalog.QUICK_MATCH_THEME_ID
+	_active_environment_id = env_id
+
+	if theme != null:
+		var colors := theme.resolve_colors_for_environment(env_id)
+		_set_visual_color("outer_backdrop", colors["backdrop"])
+		_set_visual_color("playfield", colors["playfield"])
+		_set_visual_color("center_line", colors["center_line"])
+		_set_visual_color("left_goal_line", colors["left_goal"])
+		_set_visual_color("right_goal_line", colors["right_goal"])
+		_set_visual_color("top_wall", colors["wall"])
+		_set_visual_color("bottom_wall", colors["wall"])
+		_set_visual_color("player_paddle", colors["player_paddle"])
+		_set_visual_color("ai_paddle", colors["ai_paddle"])
+		_set_visual_color("ball", colors["ball"])
+
+	if _theme_renderer != null:
+		var playfield := _arena.get_playfield_rect() if _arena != null else Rect2(12.0, 100.0, 336.0, 516.0)
+		_theme_renderer.apply_theme(theme, env_id, playfield)
+
+
+func _set_visual_color(key: String, color_value: Variant) -> void:
+	var rect := _visual_nodes.get(key, null) as ColorRect
+	if rect != null and color_value is Color:
+		rect.color = color_value as Color
 
 
 func pause_match() -> void:
@@ -370,6 +435,19 @@ func _bind_scene_nodes() -> void:
 	var hud := get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
 	var left_goal := get_node_or_null("Arena/LeftGoal") as Area2D
 	var right_goal := get_node_or_null("Arena/RightGoal") as Area2D
+	_theme_renderer = get_node_or_null("Arena/WorldThemeRenderer") as WorldThemeRenderer
+	_visual_nodes = {
+		"outer_backdrop": get_node_or_null("Arena/OuterBackdrop") as ColorRect,
+		"playfield": get_node_or_null("Arena/PlayfieldFill") as ColorRect,
+		"center_line": get_node_or_null("Arena/CenterLine") as ColorRect,
+		"left_goal_line": get_node_or_null("Arena/LeftGoalLine") as ColorRect,
+		"right_goal_line": get_node_or_null("Arena/RightGoalLine") as ColorRect,
+		"top_wall": get_node_or_null("Arena/TopWallVisual") as ColorRect,
+		"bottom_wall": get_node_or_null("Arena/BottomWallVisual") as ColorRect,
+		"player_paddle": get_node_or_null("PlayerPaddle/Visual") as ColorRect,
+		"ai_paddle": get_node_or_null("AIPaddle/Visual") as ColorRect,
+		"ball": get_node_or_null("Ball/Visual") as ColorRect,
+	}
 	setup_dependencies(arena, player_paddle, ai_paddle, ball, hud, left_goal, right_goal)
 
 
