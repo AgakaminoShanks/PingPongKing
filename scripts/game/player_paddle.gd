@@ -35,6 +35,13 @@ func set_input_enabled(enabled: bool) -> void:
 	if not enabled:
 		_is_dragging = false
 		_target_y = global_position.y
+	elif _arena != null and is_inside_tree():
+		var input_mgr := get_node_or_null("/root/InputManager")
+		if input_mgr != null and input_mgr.is_pointer_active():
+			var pointer_pos: Vector2 = input_mgr.get_pointer_position()
+			if pointer_pos.y >= _arena.get_top_y() - 8.0:
+				_is_dragging = true
+				_target_y = _arena.clamp_paddle_y(pointer_pos.y, get_half_height())
 
 
 func reset_to_center() -> void:
@@ -70,20 +77,20 @@ func _physics_process(delta: float) -> void:
 	clamp_to_arena()
 
 
-func apply_pointer_down(screen_pos: Vector2, normalized_pos: Vector2) -> void:
+func apply_pointer_down(screen_pos: Vector2, _normalized_pos: Vector2) -> void:
 	if not _input_enabled or _arena == null:
 		return
 	# Ignore initial taps inside the top HUD bar so Pause taps do not move the paddle.
 	if screen_pos.y < _arena.get_top_y() - 8.0:
 		return
 	_is_dragging = true
-	_target_y = _arena.normalized_y_to_arena_y(normalized_pos.y, get_half_height())
+	_target_y = _arena.clamp_paddle_y(screen_pos.y, get_half_height())
 
 
-func apply_pointer_drag(_screen_pos: Vector2, normalized_pos: Vector2) -> void:
+func apply_pointer_drag(screen_pos: Vector2, _normalized_pos: Vector2) -> void:
 	if not _input_enabled or not _is_dragging or _arena == null:
 		return
-	_target_y = _arena.normalized_y_to_arena_y(normalized_pos.y, get_half_height())
+	_target_y = _arena.clamp_paddle_y(screen_pos.y, get_half_height())
 
 
 func apply_pointer_up() -> void:

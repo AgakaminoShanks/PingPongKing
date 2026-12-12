@@ -201,14 +201,22 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		if state == MatchState.PAUSED:
 			resume_match()
+			_mark_input_handled()
 		elif state in [MatchState.READY_SERVE, MatchState.PLAYING, MatchState.POINT_SCORED]:
 			pause_match()
+			_mark_input_handled()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		if state in [MatchState.READY_SERVE, MatchState.PLAYING, MatchState.POINT_SCORED]:
 			pause_match()
+
+
+func _mark_input_handled() -> void:
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.set_input_as_handled()
 
 
 func _enter_serve_state() -> void:

@@ -22,6 +22,12 @@ func _input(event: InputEvent) -> void:
 	_provider.process_input_event(event, viewport_size)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if _provider != null:
+			_provider.reset()
+
+
 func set_provider(new_provider: InputProvider) -> void:
 	if new_provider == null:
 		return

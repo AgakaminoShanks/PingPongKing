@@ -79,7 +79,7 @@ func _physics_process(delta: float) -> void:
 
 	var travel_distance := _current_speed * delta
 	var max_step := maxf(ball_radius * 0.9, 1.0)
-	var substeps := clampi(int(ceilf(travel_distance / max_step)), 1, 4)
+	var substeps := clampi(int(ceilf(travel_distance / max_step)), 1, 8)
 	var step_delta := delta / float(substeps)
 
 	for _i in range(substeps):
@@ -98,13 +98,14 @@ func _handle_collision(collision: KinematicCollision2D) -> void:
 		var half_h: float = collider.get_half_height()
 		var half_w: float = collider.get_half_width() if collider.has_method("get_half_width") else 5.0
 		var out_x := -1.0 if side > 0 else 1.0
+		var approaching_paddle: bool = (side < 0 and _direction.x < 0.0) or (side > 0 and _direction.x > 0.0)
 
 		# Avoid pulling the ball back if it is already behind the paddle's outer edge.
 		var in_front_of_back_edge: bool = (
 			(side < 0 and global_position.x >= collider.global_position.x - half_w)
 			or (side > 0 and global_position.x <= collider.global_position.x + half_w)
 		)
-		if in_front_of_back_edge:
+		if approaching_paddle and in_front_of_back_edge:
 			_direction = compute_paddle_bounce(collider.global_position.y, half_h, side)
 			_current_speed = minf(_current_speed + speed_increment, max_speed)
 			var safe_x: float = collider.global_position.x + out_x * (half_w + ball_radius + 1.0)
@@ -112,6 +113,12 @@ func _handle_collision(collision: KinematicCollision2D) -> void:
 				global_position.x = safe_x
 			_enforce_vertical_arena_bounds()
 			paddle_bounced.emit(side)
+			return
+		if not approaching_paddle:
+			# Ball already moving away from this paddle; nudge clear without re-accelerating.
+			var clear_x: float = collider.global_position.x + out_x * (half_w + ball_radius + 1.0)
+			if (out_x > 0.0 and global_position.x < clear_x) or (out_x < 0.0 and global_position.x > clear_x):
+				global_position.x = clear_x
 			return
 
 	var normal := collision.get_normal()
