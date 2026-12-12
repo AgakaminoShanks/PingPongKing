@@ -25,6 +25,9 @@ signal menu_pressed
 @onready var _result_menu_button: Button = %ResultMenuButton
 
 
+var _context_prefix: String = ""
+
+
 func _ready() -> void:
 	_connect_buttons()
 	set_paused_visible(false)
@@ -36,11 +39,22 @@ func _exit_tree() -> void:
 	_disconnect_buttons()
 
 
+func set_match_context(context_prefix: String = "", menu_button_text: String = "MAIN MENU") -> void:
+	_context_prefix = context_prefix.strip_edges()
+	if _pause_menu_button != null:
+		_pause_menu_button.text = menu_button_text
+	if _result_menu_button != null:
+		_result_menu_button.text = menu_button_text
+
+
 func set_opponent_name(opponent_name: String, target_score: int) -> void:
 	if _opponent_label != null:
 		_opponent_label.text = "VS %s" % opponent_name
 	if _target_label != null:
-		_target_label.text = "FIRST TO %d" % target_score
+		if _context_prefix.is_empty():
+			_target_label.text = "FIRST TO %d" % target_score
+		else:
+			_target_label.text = "%s · FIRST TO %d" % [_context_prefix, target_score]
 
 
 func set_scores(player_score: int, ai_score: int) -> void:

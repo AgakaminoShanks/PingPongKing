@@ -6,6 +6,7 @@ extends Node2D
 signal state_changed(new_state: int)
 signal score_changed(player_score: int, ai_score: int)
 signal match_ended(player_won: bool, player_score: int, ai_score: int)
+signal campaign_match_completed(world_id: String, level_id: String, player_won: bool, player_score: int, ai_score: int)
 signal exit_to_menu_requested
 
 enum MatchState {
@@ -17,11 +18,35 @@ enum MatchState {
 	PLAYER_LOST,
 }
 
+enum MatchMode {
+	QUICK_MATCH,
+	CAMPAIGN_MATCH,
+}
+
+const DEFAULT_TARGET_SCORE: int = 5
+const DEFAULT_OPPONENT_NAME: String = "TRAINING BOT"
+const DEFAULT_AI_MAX_SPEED: float = 200.0
+const DEFAULT_AI_REACTION_SMOOTHING: float = 9.0
+const DEFAULT_AI_DEAD_ZONE: float = 10.0
+const DEFAULT_BALL_STARTING_SPEED: float = 220.0
+const DEFAULT_BALL_SPEED_INCREMENT: float = 14.0
+
 @export var target_score: int = 5
 @export var serve_countdown_seconds: float = 1.2
 @export var point_pause_seconds: float = 0.65
 @export var opponent_name: String = "TRAINING BOT"
 @export var paddle_margin_x: float = 16.0
+
+var match_mode: MatchMode = MatchMode.QUICK_MATCH
+var campaign_world_id: String = ""
+var campaign_level_id: String = ""
+var campaign_level_code: String = ""
+var campaign_level_name: String = ""
+var campaign_objective_type: int = CampaignLevelData.ObjectiveType.WIN_MATCH
+var campaign_objective_config: Dictionary = {}
+var _has_explicit_config: bool = false
+var _pending_opponent_config: Dictionary = {}
+var _match_result_emitted: bool = false
 
 var state: MatchState = MatchState.READY_SERVE
 var player_score: int = 0
@@ -51,6 +76,58 @@ func _exit_tree() -> void:
 	_disconnect_signals()
 
 
+func configure_quick_match() -> void:
+	match_mode = MatchMode.QUICK_MATCH
+	campaign_world_id = ""
+	campaign_level_id = ""
+	campaign_level_code = ""
+	campaign_level_name = ""
+	campaign_objective_type = CampaignLevelData.ObjectiveType.WIN_MATCH
+	campaign_objective_config = {}
+	target_score = DEFAULT_TARGET_SCORE
+	opponent_name = DEFAULT_OPPONENT_NAME
+	_pending_opponent_config = {}
+	_has_explicit_config = true
+	if is_node_ready() and _arena != null and _player_paddle != null and _ai_paddle != null and _ball != null:
+		start_new_match()
+
+
+func configure_campaign_level(world_data: CampaignWorldData, level_data: CampaignLevelData) -> void:
+	if level_data == null:
+		configure_quick_match()
+		return
+	match_mode = MatchMode.CAMPAIGN_MATCH
+	campaign_world_id = world_data.world_id if world_data != null else level_data.world_id
+	campaign_level_id = level_data.level_id
+	campaign_level_code = level_data.get_display_code()
+	campaign_level_name = level_data.level_name
+	campaign_objective_type = level_data.objective_type
+	campaign_objective_config = level_data.objective_config.duplicate(true)
+	target_score = maxi(level_data.target_score, 1)
+	opponent_name = level_data.get_opponent_name()
+	_pending_opponent_config = level_data.opponent_config.duplicate(true)
+	_has_explicit_config = true
+	if is_node_ready() and _arena != null and _player_paddle != null and _ai_paddle != null and _ball != null:
+		start_new_match()
+
+
+func is_campaign_match() -> bool:
+	return match_mode == MatchMode.CAMPAIGN_MATCH
+
+
+func get_campaign_context() -> Dictionary:
+	return {
+		"match_mode": match_mode,
+		"world_id": campaign_world_id,
+		"level_id": campaign_level_id,
+		"level_code": campaign_level_code,
+		"level_name": campaign_level_name,
+		"objective_type": campaign_objective_type,
+		"objective_supported": campaign_objective_type == CampaignLevelData.ObjectiveType.WIN_MATCH,
+		"objective_config": campaign_objective_config.duplicate(true),
+	}
+
+
 func setup_dependencies(
 	arena: Arena,
 	player_paddle: PlayerPaddle,
@@ -72,8 +149,10 @@ func setup_dependencies(
 
 
 func start_new_match() -> void:
+	_apply_match_configuration()
 	player_score = 0
 	ai_score = 0
+	_match_result_emitted = false
 	_next_serve_dir = 1
 	_serve_angle_sign = 1.0
 	_state_before_pause = MatchState.READY_SERVE
@@ -98,6 +177,22 @@ func start_new_match() -> void:
 
 	score_changed.emit(player_score, ai_score)
 	_enter_serve_state()
+
+
+func _apply_match_configuration() -> void:
+	if _has_explicit_config:
+		if _ai_paddle != null:
+			_ai_paddle.max_speed = maxf(float(_pending_opponent_config.get("ai_max_speed", DEFAULT_AI_MAX_SPEED)), 40.0)
+			_ai_paddle.reaction_smoothing = maxf(float(_pending_opponent_config.get("ai_reaction_smoothing", DEFAULT_AI_REACTION_SMOOTHING)), 1.0)
+			_ai_paddle.reaction_dead_zone = maxf(float(_pending_opponent_config.get("ai_dead_zone", DEFAULT_AI_DEAD_ZONE)), 0.0)
+		if _ball != null:
+			_ball.starting_speed = maxf(float(_pending_opponent_config.get("ball_starting_speed", DEFAULT_BALL_STARTING_SPEED)), 80.0)
+			_ball.speed_increment = maxf(float(_pending_opponent_config.get("ball_speed_increment", DEFAULT_BALL_SPEED_INCREMENT)), 0.0)
+	if _hud != null:
+		if match_mode == MatchMode.CAMPAIGN_MATCH:
+			_hud.set_match_context(campaign_level_code, "LEVEL SELECT")
+		else:
+			_hud.set_match_context("", "MAIN MENU")
 
 
 func pause_match() -> void:
@@ -159,13 +254,21 @@ func score_point(player_scored: bool) -> void:
 		if _hud != null:
 			_hud.hide_center_banner()
 			_hud.show_match_result(true, player_score, ai_score)
-		match_ended.emit(true, player_score, ai_score)
+		if not _match_result_emitted:
+			_match_result_emitted = true
+			match_ended.emit(true, player_score, ai_score)
+			if match_mode == MatchMode.CAMPAIGN_MATCH:
+				campaign_match_completed.emit(campaign_world_id, campaign_level_id, true, player_score, ai_score)
 	elif ai_score >= target_score:
 		_set_state(MatchState.PLAYER_LOST)
 		if _hud != null:
 			_hud.hide_center_banner()
 			_hud.show_match_result(false, player_score, ai_score)
-		match_ended.emit(false, player_score, ai_score)
+		if not _match_result_emitted:
+			_match_result_emitted = true
+			match_ended.emit(false, player_score, ai_score)
+			if match_mode == MatchMode.CAMPAIGN_MATCH:
+				campaign_match_completed.emit(campaign_world_id, campaign_level_id, false, player_score, ai_score)
 	else:
 		_set_state(MatchState.POINT_SCORED)
 		_state_timer = point_pause_seconds
