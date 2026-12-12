@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/match_controller.gd" id="1_match"]
 [ext_resource type="Script" path="res://scripts/game/arena.gd" id="2_arena"]
@@ -55,6 +55,30 @@ content_margin_left = 12.0
 content_margin_top = 8.0
 content_margin_right = 12.0
 content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_primary_button"]
+bg_color = Color(0.984314, 0.74902, 0.141176, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 3
+border_color = Color(0.996078, 0.905882, 0.541176, 1)
+content_margin_left = 12.0
+content_margin_top = 10.0
+content_margin_right = 12.0
+content_margin_bottom = 10.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_primary_button_hover"]
+bg_color = Color(0.996078, 0.858824, 0.305882, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 3
+border_color = Color(0.972549, 0.980392, 0.988235, 1)
+content_margin_left = 12.0
+content_margin_top = 10.0
+content_margin_right = 12.0
+content_margin_bottom = 10.0
 
 [node name="PongMatch" type="Node2D"]
 script = ExtResource("1_match")
@@ -368,16 +392,22 @@ horizontal_alignment = 1
 
 [node name="ResumeButton" type="Button" parent="HUDLayer/MatchHUD/PauseOverlay/PauseCenter/PauseCard/PauseMargin/PauseVBox"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.972549, 0.980392, 0.988235, 1)
-theme_override_font_sizes/font_size = 13
-theme_override_styles/normal = SubResource("StyleBoxFlat_button")
-theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_button_hover")
+theme_override_colors/font_color = Color(0.0509804, 0.0666667, 0.121569, 1)
+theme_override_colors/font_hover_color = Color(0.0509804, 0.0666667, 0.121569, 1)
+theme_override_colors/font_pressed_color = Color(0.0509804, 0.0666667, 0.121569, 1)
+theme_override_colors/font_focus_color = Color(0.0509804, 0.0666667, 0.121569, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_primary_button")
+theme_override_styles/hover = SubResource("StyleBoxFlat_primary_button_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_primary_button_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_primary_button_hover")
 text = "RESUME"
 
 [node name="PauseRestartButton" type="Button" parent="HUDLayer/MatchHUD/PauseOverlay/PauseCenter/PauseCard/PauseMargin/PauseVBox"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.972549, 0.980392, 0.988235, 1)
 theme_override_font_sizes/font_size = 13
@@ -388,13 +418,14 @@ text = "RESTART MATCH"
 
 [node name="PauseMenuButton" type="Button" parent="HUDLayer/MatchHUD/PauseOverlay/PauseCenter/PauseCard/PauseMargin/PauseVBox"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.796078, 0.835294, 0.882353, 1)
 theme_override_font_sizes/font_size = 12
 theme_override_styles/normal = SubResource("StyleBoxFlat_button")
 theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_button_hover")
-text = "TITLE SCREEN"
+text = "MAIN MENU"
 
 [node name="ResultOverlay" type="ColorRect" parent="HUDLayer/MatchHUD"]
 unique_name_in_owner = true
@@ -449,20 +480,26 @@ horizontal_alignment = 1
 
 [node name="ResultRestartButton" type="Button" parent="HUDLayer/MatchHUD/ResultOverlay/ResultCenter/ResultCard/ResultMargin/ResultVBox"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.972549, 0.980392, 0.988235, 1)
-theme_override_font_sizes/font_size = 13
-theme_override_styles/normal = SubResource("StyleBoxFlat_button")
-theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_button_hover")
+theme_override_colors/font_color = Color(0.0509804, 0.0666667, 0.121569, 1)
+theme_override_colors/font_hover_color = Color(0.0509804, 0.0666667, 0.121569, 1)
+theme_override_colors/font_pressed_color = Color(0.0509804, 0.0666667, 0.121569, 1)
+theme_override_colors/font_focus_color = Color(0.0509804, 0.0666667, 0.121569, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_primary_button")
+theme_override_styles/hover = SubResource("StyleBoxFlat_primary_button_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_primary_button_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_primary_button_hover")
 text = "PLAY AGAIN"
 
 [node name="ResultMenuButton" type="Button" parent="HUDLayer/MatchHUD/ResultOverlay/ResultCenter/ResultCard/ResultMargin/ResultVBox"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.796078, 0.835294, 0.882353, 1)
 theme_override_font_sizes/font_size = 12
 theme_override_styles/normal = SubResource("StyleBoxFlat_button")
 theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_button_hover")
-text = "TITLE SCREEN"
+text = "MAIN MENU"
