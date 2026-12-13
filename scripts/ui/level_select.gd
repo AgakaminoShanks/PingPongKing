@@ -239,15 +239,21 @@ func _update_selected_info() -> void:
 			level.target_score,
 		]
 	if _selected_objective_label != null:
-		_selected_objective_label.text = level.get_objective_description()
+		var obj_data := level.get_objective_data()
+		var obj_line := "%s: %s" % [level.get_objective_title(), level.get_objective_description()]
+		if obj_data != null and obj_data.has_bonus_challenge():
+			obj_line += "\nBONUS: %s" % obj_data.get_bonus_description()
+		_selected_objective_label.text = obj_line
 	if _selected_best_label != null:
 		var best := _campaign_manager.get_best_score(level.level_id)
 		if best.is_empty():
 			_selected_best_label.text = "STATUS: READY TO PLAY" if unlocked else "STATUS: LOCKED"
 		else:
-			_selected_best_label.text = "CLEARED · BEST SCORE %d - %d" % [
+			var bonus_tag := " · BONUS MASTERED" if _campaign_manager.has_bonus_completed(level.level_id) else ""
+			_selected_best_label.text = "CLEARED · BEST %d - %d%s" % [
 				int(best.get("player_score", 0)),
 				int(best.get("ai_score", 0)),
+				bonus_tag,
 			]
 	if _play_level_button != null:
 		_play_level_button.disabled = not unlocked

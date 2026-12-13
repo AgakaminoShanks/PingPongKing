@@ -91,9 +91,14 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"ai_max_speed": 160.0,
 		"ai_reaction_smoothing": 6.5,
 		"ai_dead_zone": 14.0,
+		"ai_reaction_delay": 0.14,
+		"ai_prediction_accuracy": 0.05,
+		"ai_mistake_probability": 0.16,
 		"ball_starting_speed": 200.0,
 		"ball_speed_increment": 11.0,
-		"objective": "Clear the outer hangar against DOCKING DRONE (First to 5).",
+		"objective_type": 0,
+		"objective_title": "STANDARD VICTORY",
+		"objective": "Win the match (First to 5).",
 	},
 	{
 		"name": "Cargo Sector",
@@ -104,9 +109,15 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"ai_max_speed": 172.0,
 		"ai_reaction_smoothing": 7.0,
 		"ai_dead_zone": 13.0,
+		"ai_reaction_delay": 0.11,
+		"ai_prediction_accuracy": 0.12,
+		"ai_mistake_probability": 0.12,
 		"ball_starting_speed": 208.0,
 		"ball_speed_increment": 12.0,
-		"objective": "Outlast CARGO SENTINEL in the freight bay (First to 5).",
+		"objective_type": 1,
+		"objective_title": "CLEAN VICTORY",
+		"objective": "Win First to 5, AI <= 3 pts.",
+		"max_opponent_score": 3,
 	},
 	{
 		"name": "Energy Conduits",
@@ -117,9 +128,15 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"ai_max_speed": 184.0,
 		"ai_reaction_smoothing": 7.6,
 		"ai_dead_zone": 12.0,
+		"ai_reaction_delay": 0.09,
+		"ai_prediction_accuracy": 0.18,
+		"ai_mistake_probability": 0.10,
 		"ball_starting_speed": 214.0,
 		"ball_speed_increment": 12.5,
-		"objective": "Defeat ENERGY SCOUT along the plasma pipes (First to 5).",
+		"objective_type": 2,
+		"objective_title": "TIMED VICTORY",
+		"objective": "Win First to 5 within 75s.",
+		"time_limit_seconds": 75.0,
 	},
 	{
 		"name": "Observation Deck",
@@ -130,9 +147,15 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"ai_max_speed": 194.0,
 		"ai_reaction_smoothing": 8.2,
 		"ai_dead_zone": 11.0,
+		"ai_reaction_delay": 0.07,
+		"ai_prediction_accuracy": 0.24,
+		"ai_mistake_probability": 0.08,
 		"ball_starting_speed": 220.0,
 		"ball_speed_increment": 13.0,
-		"objective": "Beat OBSERVER UNIT beneath the starfield glass (First to 5).",
+		"objective_type": 3,
+		"objective_title": "COMEBACK VICTORY",
+		"objective": "Win after AI reaches 2+ pts.",
+		"min_opponent_score_reached": 2,
 	},
 	{
 		"name": "Security Chamber",
@@ -143,9 +166,15 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"ai_max_speed": 204.0,
 		"ai_reaction_smoothing": 8.8,
 		"ai_dead_zone": 10.0,
+		"ai_reaction_delay": 0.05,
+		"ai_prediction_accuracy": 0.30,
+		"ai_mistake_probability": 0.06,
 		"ball_starting_speed": 226.0,
 		"ball_speed_increment": 13.5,
-		"objective": "Breach the defense grid vs SECURITY PROXY (First to 5).",
+		"objective_type": 1,
+		"objective_title": "CLEAN VICTORY",
+		"objective": "Win First to 5, AI <= 2 pts.",
+		"max_opponent_score": 2,
 	},
 	{
 		"name": "Crew Quarters",
@@ -156,9 +185,14 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"ai_max_speed": 214.0,
 		"ai_reaction_smoothing": 9.4,
 		"ai_dead_zone": 9.5,
+		"ai_reaction_delay": 0.04,
+		"ai_prediction_accuracy": 0.36,
+		"ai_mistake_probability": 0.05,
 		"ball_starting_speed": 232.0,
 		"ball_speed_increment": 14.0,
-		"objective": "Defeat QUARTERS DEFENDER in the upper habitats (First to 5).",
+		"objective_type": 0,
+		"objective_title": "STANDARD VICTORY",
+		"objective": "Win the duel (First to 5).",
 	},
 	{
 		"name": "Research Laboratory",
@@ -169,9 +203,15 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"ai_max_speed": 224.0,
 		"ai_reaction_smoothing": 10.0,
 		"ai_dead_zone": 8.5,
+		"ai_reaction_delay": 0.03,
+		"ai_prediction_accuracy": 0.44,
+		"ai_mistake_probability": 0.04,
 		"ball_starting_speed": 238.0,
 		"ball_speed_increment": 14.5,
-		"objective": "Overcome LAB EXPERIMENT inside the cryo lab (First to 5).",
+		"objective_type": 4,
+		"objective_title": "PERFORMANCE VICTORY",
+		"objective": "Win First to 5 by 2+ pts.",
+		"min_margin": 2,
 	},
 	{
 		"name": "Reactor Core",
@@ -182,9 +222,15 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"ai_max_speed": 234.0,
 		"ai_reaction_smoothing": 10.6,
 		"ai_dead_zone": 8.0,
+		"ai_reaction_delay": 0.02,
+		"ai_prediction_accuracy": 0.52,
+		"ai_mistake_probability": 0.03,
 		"ball_starting_speed": 244.0,
 		"ball_speed_increment": 15.0,
-		"objective": "Defeat REACTOR GUARDIAN over the plasma core (First to 5).",
+		"objective_type": 2,
+		"objective_title": "TIMED VICTORY",
+		"objective": "Win First to 5 within 60s.",
+		"time_limit_seconds": 60.0,
 	},
 	{
 		"name": "Command Bridge",
@@ -195,9 +241,16 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"ai_max_speed": 244.0,
 		"ai_reaction_smoothing": 11.2,
 		"ai_dead_zone": 7.0,
+		"ai_reaction_delay": 0.01,
+		"ai_prediction_accuracy": 0.60,
+		"ai_mistake_probability": 0.02,
 		"ball_starting_speed": 250.0,
 		"ball_speed_increment": 15.5,
-		"objective": "Outplay COMMAND EXECUTOR on the starship bridge (First to 5).",
+		"objective_type": 4,
+		"objective_title": "PERFORMANCE VICTORY",
+		"objective": "Win by 2+ pts within 65s.",
+		"min_margin": 2,
+		"time_limit_seconds": 65.0,
 	},
 	{
 		"name": "Alien Throne / Ship Core",
@@ -208,9 +261,19 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"ai_max_speed": 256.0,
 		"ai_reaction_smoothing": 12.0,
 		"ai_dead_zone": 6.5,
+		"ai_reaction_delay": 0.0,
+		"ai_prediction_accuracy": 0.0,
+		"ai_mistake_probability": 0.0,
 		"ball_starting_speed": 256.0,
 		"ball_speed_increment": 16.0,
-		"objective": "Defeat World 1 Guardian THE XENO OVERLORD (First to 7).",
+		"objective_type": 0,
+		"objective_title": "BOSS DUEL",
+		"objective": "Defeat THE XENO OVERLORD (First to 7).",
+		"bonus_objective": {
+			"enabled": true,
+			"min_margin": 2,
+			"description": "Win by 2+ pts",
+		},
 	},
 ]
 
@@ -275,13 +338,28 @@ static func _build_level(
 			"ai_max_speed": float(w1_spec["ai_max_speed"]),
 			"ai_reaction_smoothing": float(w1_spec["ai_reaction_smoothing"]),
 			"ai_dead_zone": float(w1_spec["ai_dead_zone"]),
+			"ai_reaction_delay": float(w1_spec.get("ai_reaction_delay", 0.0)),
+			"ai_prediction_accuracy": float(w1_spec.get("ai_prediction_accuracy", 0.0)),
+			"ai_mistake_probability": float(w1_spec.get("ai_mistake_probability", 0.0)),
 			"ball_starting_speed": float(w1_spec["ball_starting_speed"]),
 			"ball_speed_increment": float(w1_spec["ball_speed_increment"]),
 		}
-		level.objective_config = {
+		var raw_obj_type := int(w1_spec.get("objective_type", 0))
+		level.objective_type = _map_objective_int_to_level_enum(raw_obj_type)
+		var obj_dict := {
+			"objective_id": "%s_obj" % level.level_id,
+			"objective_type": raw_obj_type,
+			"display_name": str(w1_spec.get("objective_title", "STANDARD VICTORY")),
 			"description": str(w1_spec["objective"]),
 			"target_score": level.target_score,
+			"max_opponent_score": int(w1_spec.get("max_opponent_score", -1)),
+			"time_limit_seconds": float(w1_spec.get("time_limit_seconds", 0.0)),
+			"min_opponent_score_reached": int(w1_spec.get("min_opponent_score_reached", 0)),
+			"min_margin": int(w1_spec.get("min_margin", 0)),
+			"bonus_objective": (w1_spec.get("bonus_objective", {}) as Dictionary).duplicate(true),
 		}
+		level.objective_data = CampaignObjectiveData.from_dict(obj_dict, level.target_score)
+		level.objective_config = obj_dict
 	else:
 		var global_step: int = (world_order - 1) * LEVELS_PER_WORLD + level_number
 		level.difficulty = clampi(world_order + int((level_number - 1) / 3), 1, 10)
@@ -293,16 +371,24 @@ static func _build_level(
 			"ai_max_speed": clampf(165.0 + float(level_number - 1) * 7.5 + float(world_order - 1) * 10.0, 165.0, 290.0),
 			"ai_reaction_smoothing": clampf(6.5 + float(level_number - 1) * 0.5 + float(world_order - 1) * 0.4, 6.5, 13.0),
 			"ai_dead_zone": clampf(14.0 - float(level_number - 1) * 0.6 - float(world_order - 1) * 0.4, 5.0, 14.0),
+			"ai_reaction_delay": 0.0,
+			"ai_prediction_accuracy": clampf(0.15 + float(world_order - 1) * 0.05, 0.0, 0.75),
+			"ai_mistake_probability": 0.0,
 			"ball_starting_speed": clampf(205.0 + float(level_number - 1) * 4.0 + float(world_order - 1) * 6.0, 205.0, 275.0),
 			"ball_speed_increment": clampf(12.0 + float(global_step) * 0.08, 12.0, 20.0),
 		}
 		var obj_desc := "Win the match (First to %d)" % level.target_score
 		if level_number == LEVELS_PER_WORLD:
 			obj_desc = "Defeat the World %d Guardian (First to %d)" % [world_order, level.target_score]
-		level.objective_config = {
+		var ph_obj_dict := {
+			"objective_id": "%s_obj" % level.level_id,
+			"objective_type": CampaignObjectiveData.ObjectiveType.STANDARD_VICTORY,
+			"display_name": "STANDARD VICTORY",
 			"description": obj_desc,
 			"target_score": level.target_score,
 		}
+		level.objective_data = CampaignObjectiveData.from_dict(ph_obj_dict, level.target_score)
+		level.objective_config = ph_obj_dict
 
 	var reqs: Array[String] = []
 	if level_number > 1:
@@ -312,3 +398,20 @@ static func _build_level(
 	level.required_level_ids = reqs
 
 	return level
+
+
+static func _map_objective_int_to_level_enum(obj_int: int) -> CampaignLevelData.ObjectiveType:
+	match obj_int:
+		1:
+			return CampaignLevelData.ObjectiveType.WIN_WITH_SCORE_CAP
+		2:
+			return CampaignLevelData.ObjectiveType.WIN_QUICKLY
+		3:
+			return CampaignLevelData.ObjectiveType.COMEBACK_VICTORY
+		4:
+			return CampaignLevelData.ObjectiveType.PERFORMANCE_VICTORY
+		99:
+			return CampaignLevelData.ObjectiveType.RESERVED_UNSUPPORTED
+		_:
+			return CampaignLevelData.ObjectiveType.WIN_MATCH
+

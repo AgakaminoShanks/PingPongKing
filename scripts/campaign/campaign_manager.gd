@@ -117,6 +117,17 @@ func get_best_score(level_id: String) -> Dictionary:
 	return entry as Dictionary if entry is Dictionary else {}
 
 
+func get_objective_record(level_id: String) -> Dictionary:
+	var records: Dictionary = _progress.get("completed_objectives", {})
+	var entry: Variant = records.get(level_id, {})
+	return entry as Dictionary if entry is Dictionary else {}
+
+
+func has_bonus_completed(level_id: String) -> bool:
+	var rec := get_objective_record(level_id)
+	return bool(rec.get("bonus_completed", false))
+
+
 func get_world_progress(world_id: String) -> Dictionary:
 	var world := get_world(world_id)
 	if world == null:
@@ -187,10 +198,17 @@ func get_next_available_level_id() -> String:
 	return CampaignSaveStore.STARTER_LEVEL_ID
 
 
-func record_level_completion(level_id: String, player_score: int, ai_score: int) -> Dictionary:
+func record_level_completion(
+	level_id: String,
+	player_score: int,
+	ai_score: int,
+	objective_result: Dictionary = {}
+) -> Dictionary:
 	var result := {
 		"recorded": false,
 		"saved": false,
+		"objective_failed": false,
+		"bonus_completed": false,
 		"completed_level_id": level_id,
 		"newly_unlocked_level_id": "",
 		"newly_unlocked_world_id": "",
@@ -200,6 +218,12 @@ func record_level_completion(level_id: String, player_score: int, ai_score: int)
 	var level := get_level(level_id)
 	if level == null or not is_level_unlocked(level_id):
 		return result
+
+	if not objective_result.is_empty():
+		var level_cleared := bool(objective_result.get("level_cleared", bool(objective_result.get("objective_completed", true))))
+		if not level_cleared:
+			result["objective_failed"] = true
+			return result
 
 	var completed: Array = _progress.get("completed_level_ids", [])
 	if not completed.has(level_id):
@@ -233,6 +257,28 @@ func record_level_completion(level_id: String, player_score: int, ai_score: int)
 			"margin": new_margin,
 		}
 		_progress["best_scores"] = best_scores
+
+	# Record objective & optional bonus mastery without losing prior mastery on replay.
+	var obj_records: Dictionary = _progress.get("completed_objectives", {})
+	var prev_obj_variant: Variant = obj_records.get(level_id, {})
+	var prev_obj := prev_obj_variant as Dictionary if prev_obj_variant is Dictionary else {}
+	var prev_bonus := bool(prev_obj.get("bonus_completed", false))
+	var new_bonus := bool(objective_result.get("bonus_completed", false))
+	var merged_bonus := prev_bonus or new_bonus
+	var elapsed_sec := maxf(float(objective_result.get("elapsed_seconds", 0.0)), 0.0)
+	var prev_best_time := float(prev_obj.get("best_time_seconds", 0.0))
+	var merged_best_time := prev_best_time
+	if elapsed_sec > 0.0 and (prev_best_time <= 0.0 or elapsed_sec < prev_best_time):
+		merged_best_time = elapsed_sec
+
+	var obj_data := level.get_objective_data()
+	obj_records[level_id] = {
+		"objective_id": str(objective_result.get("objective_id", obj_data.objective_id if obj_data != null else "")),
+		"bonus_completed": merged_bonus,
+		"best_time_seconds": merged_best_time,
+	}
+	_progress["completed_objectives"] = obj_records
+	result["bonus_completed"] = new_bonus
 
 	# Centralized unlock progression rule:
 	# 1. Completing level N (N < 10) unlocks level N + 1 in the same world.

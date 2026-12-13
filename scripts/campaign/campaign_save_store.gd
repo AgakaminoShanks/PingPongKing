@@ -42,6 +42,7 @@ static func create_default_data() -> Dictionary:
 		"unlocked_level_ids": [STARTER_LEVEL_ID],
 		"completed_level_ids": [],
 		"best_scores": {},
+		"completed_objectives": {},
 		"last_world_id": STARTER_WORLD_ID,
 		"last_level_id": STARTER_LEVEL_ID,
 	}
@@ -212,6 +213,27 @@ func sanitize_loaded_data(
 				"margin": p_score - a_score,
 			}
 	clean["best_scores"] = clean_scores
+
+	# Backward-compatible Stage 4D objective/bonus records; missing field defaults to {}.
+	var raw_objectives: Variant = raw.get("completed_objectives", {})
+	var clean_objectives: Dictionary = {}
+	if raw_objectives is Dictionary:
+		for key_variant in (raw_objectives as Dictionary).keys():
+			if not (key_variant is String):
+				continue
+			var lvl_key := key_variant as String
+			if not completed_levels.has(lvl_key):
+				continue
+			var rec_variant: Variant = (raw_objectives as Dictionary)[key_variant]
+			if not (rec_variant is Dictionary):
+				continue
+			var rec := rec_variant as Dictionary
+			clean_objectives[lvl_key] = {
+				"objective_id": str(rec.get("objective_id", "")),
+				"bonus_completed": bool(rec.get("bonus_completed", false)),
+				"best_time_seconds": maxf(float(rec.get("best_time_seconds", 0.0)), 0.0),
+			}
+	clean["completed_objectives"] = clean_objectives
 
 	var last_world_val: Variant = raw.get("last_world_id", STARTER_WORLD_ID)
 	var last_world := str(last_world_val) if last_world_val is String else STARTER_WORLD_ID

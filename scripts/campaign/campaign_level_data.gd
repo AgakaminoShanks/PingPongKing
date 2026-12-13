@@ -1,16 +1,22 @@
 class_name CampaignLevelData
 extends Resource
 ## Reusable data definition for a single campaign level slot.
-## Holds level identity, difficulty, target score, objective config, opponent config,
-## and unlock prerequisites without embedding gameplay scripts.
+## Holds level identity, difficulty, target score, structured objective data,
+## opponent config, and unlock prerequisites without embedding gameplay scripts.
 
 enum ObjectiveType {
-	## Supported in Stage 4A match engine (first to target_score wins).
+	## Standard first-to-target-score win.
 	WIN_MATCH,
-	## Reserved metadata for later stages (not yet enforced by MatchController).
+	## Clean Victory: win while capping opponent score.
 	WIN_WITH_SCORE_CAP,
-	## Reserved metadata for later stages (not yet enforced by MatchController).
+	## Timed Victory: win before active play timer expires.
 	WIN_QUICKLY,
+	## Comeback Victory: win after opponent reaches a minimum score threshold.
+	COMEBACK_VICTORY,
+	## Performance Victory: win while meeting margin/combined performance requirements.
+	PERFORMANCE_VICTORY,
+	## Explicit unsupported placeholder for testing/metadata guards.
+	RESERVED_UNSUPPORTED = 99,
 }
 
 @export var level_id: String = ""
@@ -23,20 +29,48 @@ enum ObjectiveType {
 @export var environment_id: String = ""
 @export var objective_type: ObjectiveType = ObjectiveType.WIN_MATCH
 @export var objective_config: Dictionary = {}
+@export var objective_data: CampaignObjectiveData
 @export var opponent_config: Dictionary = {}
 @export var required_level_ids: Array[String] = []
 @export var is_placeholder: bool = false
 
 
 func is_objective_supported() -> bool:
-	return objective_type == ObjectiveType.WIN_MATCH
+	if objective_data != null:
+		return objective_data.is_supported()
+	return objective_type in [
+		ObjectiveType.WIN_MATCH,
+		ObjectiveType.WIN_WITH_SCORE_CAP,
+		ObjectiveType.WIN_QUICKLY,
+		ObjectiveType.COMEBACK_VICTORY,
+		ObjectiveType.PERFORMANCE_VICTORY,
+	]
+
+
+func get_objective_data() -> CampaignObjectiveData:
+	if objective_data != null:
+		return objective_data
+	var mapped_type := _map_level_enum_to_objective_enum(objective_type)
+	var cfg := objective_config.duplicate(true)
+	cfg["objective_type"] = mapped_type
+	if not cfg.has("objective_id") or str(cfg["objective_id"]).is_empty():
+		cfg["objective_id"] = "%s_obj" % (level_id if not level_id.is_empty() else "custom")
+	cfg["target_score"] = maxi(int(cfg.get("target_score", target_score)), 1)
+	return CampaignObjectiveData.from_dict(cfg, target_score)
 
 
 func get_opponent_name() -> String:
 	return str(opponent_config.get("name", "TRAINING BOT"))
 
 
+func get_objective_title() -> String:
+	var obj := get_objective_data()
+	return obj.display_name if obj != null else "STANDARD VICTORY"
+
+
 func get_objective_description() -> String:
+	if objective_data != null and not objective_data.description.is_empty():
+		return objective_data.description
 	var custom_desc := str(objective_config.get("description", ""))
 	if not custom_desc.is_empty():
 		return custom_desc
@@ -48,6 +82,7 @@ func get_display_code() -> String:
 
 
 func get_gameplay_config() -> Dictionary:
+	var obj := get_objective_data()
 	return {
 		"level_id": level_id,
 		"world_id": world_id,
@@ -57,9 +92,29 @@ func get_gameplay_config() -> Dictionary:
 		"ai_max_speed": float(opponent_config.get("ai_max_speed", 200.0)),
 		"ai_reaction_smoothing": float(opponent_config.get("ai_reaction_smoothing", 9.0)),
 		"ai_dead_zone": float(opponent_config.get("ai_dead_zone", 10.0)),
+		"ai_reaction_delay": float(opponent_config.get("ai_reaction_delay", 0.0)),
+		"ai_prediction_accuracy": float(opponent_config.get("ai_prediction_accuracy", 0.0)),
+		"ai_mistake_probability": float(opponent_config.get("ai_mistake_probability", 0.0)),
 		"ball_starting_speed": float(opponent_config.get("ball_starting_speed", 220.0)),
 		"ball_speed_increment": float(opponent_config.get("ball_speed_increment", 14.0)),
 		"objective_type": objective_type,
 		"objective_supported": is_objective_supported(),
 		"objective_config": objective_config.duplicate(true),
+		"objective_data": obj.to_dict() if obj != null else {},
 	}
+
+
+static func _map_level_enum_to_objective_enum(lvl_type: ObjectiveType) -> int:
+	match lvl_type:
+		ObjectiveType.WIN_WITH_SCORE_CAP:
+			return CampaignObjectiveData.ObjectiveType.CLEAN_VICTORY
+		ObjectiveType.WIN_QUICKLY:
+			return CampaignObjectiveData.ObjectiveType.TIMED_VICTORY
+		ObjectiveType.COMEBACK_VICTORY:
+			return CampaignObjectiveData.ObjectiveType.COMEBACK_VICTORY
+		ObjectiveType.PERFORMANCE_VICTORY:
+			return CampaignObjectiveData.ObjectiveType.PERFORMANCE_VICTORY
+		ObjectiveType.RESERVED_UNSUPPORTED:
+			return CampaignObjectiveData.ObjectiveType.RESERVED_UNSUPPORTED
+		_:
+			return CampaignObjectiveData.ObjectiveType.STANDARD_VICTORY

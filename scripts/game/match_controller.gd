@@ -7,6 +7,7 @@ signal state_changed(new_state: int)
 signal score_changed(player_score: int, ai_score: int)
 signal match_ended(player_won: bool, player_score: int, ai_score: int)
 signal campaign_match_completed(world_id: String, level_id: String, player_won: bool, player_score: int, ai_score: int)
+signal campaign_match_evaluated(report: Dictionary)
 signal exit_to_menu_requested
 
 enum MatchState {
@@ -50,6 +51,9 @@ var _active_environment_id: String = WorldThemeCatalog.QUICK_MATCH_ENV_ID
 var _has_explicit_config: bool = false
 var _pending_opponent_config: Dictionary = {}
 var _match_result_emitted: bool = false
+var _active_objective_data: CampaignObjectiveData
+var _objective_evaluator: CampaignObjectiveEvaluator = CampaignObjectiveEvaluator.new()
+var _last_objective_report: Dictionary = {}
 
 var state: MatchState = MatchState.READY_SERVE
 var player_score: int = 0
@@ -90,6 +94,9 @@ func configure_quick_match() -> void:
 	campaign_environment_id = ""
 	campaign_objective_type = CampaignLevelData.ObjectiveType.WIN_MATCH
 	campaign_objective_config = {}
+	_active_objective_data = null
+	_last_objective_report = {}
+	_objective_evaluator.configure(null, DEFAULT_TARGET_SCORE)
 	_active_theme_id = WorldThemeCatalog.QUICK_MATCH_THEME_ID
 	_active_environment_id = WorldThemeCatalog.QUICK_MATCH_ENV_ID
 	target_score = DEFAULT_TARGET_SCORE
@@ -112,11 +119,14 @@ func configure_campaign_level(world_data: CampaignWorldData, level_data: Campaig
 	campaign_environment_id = level_data.environment_id
 	campaign_objective_type = level_data.objective_type
 	campaign_objective_config = level_data.objective_config.duplicate(true)
+	_active_objective_data = level_data.get_objective_data()
+	_last_objective_report = {}
 	var presentation := WorldThemeCatalog.resolve_presentation(campaign_world_id, campaign_environment_id)
 	var resolved_theme := presentation.get("theme", null) as WorldThemeData
 	_active_theme_id = resolved_theme.theme_id if resolved_theme != null else WorldThemeCatalog.QUICK_MATCH_THEME_ID
 	_active_environment_id = str(presentation.get("environment_id", WorldThemeCatalog.QUICK_MATCH_ENV_ID))
 	target_score = maxi(level_data.target_score, 1)
+	_objective_evaluator.configure(_active_objective_data, target_score)
 	opponent_name = level_data.get_opponent_name()
 	_pending_opponent_config = level_data.opponent_config.duplicate(true)
 	_has_explicit_config = true
@@ -145,6 +155,19 @@ func get_active_boss_profile() -> Dictionary:
 	return theme.get_boss_profile(_active_environment_id)
 
 
+func get_objective_evaluator() -> CampaignObjectiveEvaluator:
+	return _objective_evaluator
+
+
+func get_last_objective_report() -> Dictionary:
+	return _last_objective_report.duplicate(true)
+
+
+func apply_campaign_completion_result(completion_result: Dictionary) -> void:
+	if match_mode == MatchMode.CAMPAIGN_MATCH and _hud != null and not _last_objective_report.is_empty():
+		_hud.set_campaign_result_details(_last_objective_report, completion_result)
+
+
 func set_visual_quality_mode(mode: int) -> void:
 	if _theme_renderer != null:
 		_theme_renderer.set_quality_mode(mode)
@@ -171,8 +194,9 @@ func get_campaign_context() -> Dictionary:
 		"theme_id": _active_theme_id,
 		"resolved_environment_id": _active_environment_id,
 		"objective_type": campaign_objective_type,
-		"objective_supported": campaign_objective_type == CampaignLevelData.ObjectiveType.WIN_MATCH,
+		"objective_supported": _active_objective_data.is_supported() if _active_objective_data != null else true,
 		"objective_config": campaign_objective_config.duplicate(true),
+		"objective_data": _active_objective_data.to_dict() if _active_objective_data != null else {},
 	}
 
 
@@ -201,9 +225,20 @@ func start_new_match() -> void:
 	player_score = 0
 	ai_score = 0
 	_match_result_emitted = false
+	_last_objective_report = {}
 	_next_serve_dir = 1
 	_serve_angle_sign = 1.0
 	_state_before_pause = MatchState.READY_SERVE
+
+	if match_mode == MatchMode.CAMPAIGN_MATCH:
+		if _active_objective_data == null:
+			var fallback_cfg := campaign_objective_config.duplicate(true)
+			fallback_cfg["objective_type"] = CampaignLevelData._map_level_enum_to_objective_enum(campaign_objective_type)
+			fallback_cfg["target_score"] = target_score
+			_active_objective_data = CampaignObjectiveData.from_dict(fallback_cfg, target_score)
+		_objective_evaluator.configure(_active_objective_data, target_score)
+	else:
+		_objective_evaluator.configure(null, target_score)
 
 	if _arena != null:
 		var center := _arena.get_center()
@@ -222,6 +257,11 @@ func start_new_match() -> void:
 		_hud.set_scores(player_score, ai_score)
 		_hud.set_paused_visible(false)
 		_hud.hide_match_result()
+		if match_mode == MatchMode.CAMPAIGN_MATCH and _active_objective_data != null:
+			_hud.set_objective_info(_active_objective_data.display_name, _active_objective_data.description)
+			_hud.update_objective_status(_objective_evaluator.get_live_status(player_score, ai_score))
+		else:
+			_hud.set_objective_info("", "")
 
 	score_changed.emit(player_score, ai_score)
 	_enter_serve_state()
@@ -233,6 +273,9 @@ func _apply_match_configuration() -> void:
 			_ai_paddle.max_speed = maxf(float(_pending_opponent_config.get("ai_max_speed", DEFAULT_AI_MAX_SPEED)), 40.0)
 			_ai_paddle.reaction_smoothing = maxf(float(_pending_opponent_config.get("ai_reaction_smoothing", DEFAULT_AI_REACTION_SMOOTHING)), 1.0)
 			_ai_paddle.reaction_dead_zone = maxf(float(_pending_opponent_config.get("ai_dead_zone", DEFAULT_AI_DEAD_ZONE)), 0.0)
+			_ai_paddle.reaction_delay = clampf(float(_pending_opponent_config.get("ai_reaction_delay", 0.0)), 0.0, 0.35)
+			_ai_paddle.prediction_accuracy = clampf(float(_pending_opponent_config.get("ai_prediction_accuracy", 0.0)), 0.0, 1.0)
+			_ai_paddle.mistake_probability = clampf(float(_pending_opponent_config.get("ai_mistake_probability", 0.0)), 0.0, 0.35)
 		if _ball != null:
 			_ball.starting_speed = maxf(float(_pending_opponent_config.get("ball_starting_speed", DEFAULT_BALL_STARTING_SPEED)), 80.0)
 			_ball.speed_increment = maxf(float(_pending_opponent_config.get("ball_speed_increment", DEFAULT_BALL_SPEED_INCREMENT)), 0.0)
@@ -337,31 +380,57 @@ func score_point(player_scored: bool) -> void:
 	if _hud != null:
 		_hud.set_scores(player_score, ai_score)
 
+	if match_mode == MatchMode.CAMPAIGN_MATCH and _objective_evaluator.is_configured():
+		var score_eval := _objective_evaluator.on_score_changed(player_score, ai_score)
+		if _hud != null:
+			_hud.update_objective_status(_objective_evaluator.get_live_status(player_score, ai_score))
+		if bool(score_eval.get("mandatory_failed", false)) and player_score < target_score and ai_score < target_score:
+			_finalize_match_end(false)
+			return
+
 	if player_score >= target_score:
-		_set_state(MatchState.PLAYER_WON)
-		if _hud != null:
-			_hud.hide_center_banner()
-			_hud.show_match_result(true, player_score, ai_score)
-		if not _match_result_emitted:
-			_match_result_emitted = true
-			match_ended.emit(true, player_score, ai_score)
-			if match_mode == MatchMode.CAMPAIGN_MATCH:
-				campaign_match_completed.emit(campaign_world_id, campaign_level_id, true, player_score, ai_score)
+		_finalize_match_end(true)
 	elif ai_score >= target_score:
-		_set_state(MatchState.PLAYER_LOST)
-		if _hud != null:
-			_hud.hide_center_banner()
-			_hud.show_match_result(false, player_score, ai_score)
-		if not _match_result_emitted:
-			_match_result_emitted = true
-			match_ended.emit(false, player_score, ai_score)
-			if match_mode == MatchMode.CAMPAIGN_MATCH:
-				campaign_match_completed.emit(campaign_world_id, campaign_level_id, false, player_score, ai_score)
+		_finalize_match_end(false)
 	else:
 		_set_state(MatchState.POINT_SCORED)
 		_state_timer = point_pause_seconds
 		if _hud != null:
 			_hud.show_point_scored(player_scored)
+
+
+func _finalize_match_end(player_won_match: bool) -> void:
+	if _ball != null:
+		_ball.set_active(false)
+	if _player_paddle != null:
+		_player_paddle.set_input_enabled(false)
+	if _ai_paddle != null:
+		_ai_paddle.set_active(false)
+
+	if match_mode == MatchMode.CAMPAIGN_MATCH and _objective_evaluator.is_configured():
+		_last_objective_report = _objective_evaluator.evaluate_match_end(player_won_match, player_score, ai_score)
+	else:
+		_last_objective_report = {
+			"match_won": player_won_match,
+			"objective_completed": player_won_match,
+			"level_cleared": player_won_match,
+			"player_score": player_score,
+			"ai_score": ai_score,
+		}
+
+	var outcome_success := bool(_last_objective_report.get("level_cleared", player_won_match)) if match_mode == MatchMode.CAMPAIGN_MATCH else player_won_match
+	_set_state(MatchState.PLAYER_WON if outcome_success else MatchState.PLAYER_LOST)
+	if _hud != null:
+		_hud.hide_center_banner()
+		_hud.show_match_result(outcome_success, player_score, ai_score)
+		if match_mode == MatchMode.CAMPAIGN_MATCH:
+			_hud.set_campaign_result_details(_last_objective_report)
+	if not _match_result_emitted:
+		_match_result_emitted = true
+		match_ended.emit(outcome_success, player_score, ai_score)
+		if match_mode == MatchMode.CAMPAIGN_MATCH:
+			campaign_match_evaluated.emit(_last_objective_report.duplicate(true))
+			campaign_match_completed.emit(campaign_world_id, campaign_level_id, outcome_success, player_score, ai_score)
 
 
 func _physics_process(delta: float) -> void:
@@ -379,6 +448,13 @@ func step_match(delta: float) -> void:
 		MatchState.PLAYING:
 			if _ball != null and _ai_paddle != null:
 				_ai_paddle.update_ball_observation(_ball.global_position, _ball.velocity)
+			if match_mode == MatchMode.CAMPAIGN_MATCH and _objective_evaluator.is_configured():
+				var step_res := _objective_evaluator.step(delta, true)
+				if _hud != null:
+					_hud.update_objective_status(_objective_evaluator.get_live_status(player_score, ai_score))
+				if bool(step_res.get("mandatory_failed", false)):
+					_finalize_match_end(false)
+					return
 			_check_goal_boundaries()
 		MatchState.POINT_SCORED:
 			_state_timer -= delta

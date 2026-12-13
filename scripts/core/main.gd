@@ -268,10 +268,18 @@ func _on_back_to_worlds_requested() -> void:
 
 
 func _on_campaign_match_completed(_world_id: String, level_id: String, player_won: bool, player_score: int, ai_score: int) -> void:
-	if _active_match_mode != MatchController.MatchMode.CAMPAIGN_MATCH or not player_won:
+	if _active_match_mode != MatchController.MatchMode.CAMPAIGN_MATCH:
 		return
 	_ensure_campaign_manager()
-	_campaign_manager.record_level_completion(level_id, player_score, ai_score)
+	var report: Dictionary = {}
+	var match_ctrl := _active_screen as MatchController
+	if match_ctrl != null:
+		report = match_ctrl.get_last_objective_report()
+	if not bool(report.get("level_cleared", player_won)):
+		return
+	var completion_res := _campaign_manager.record_level_completion(level_id, player_score, ai_score, report)
+	if match_ctrl != null:
+		match_ctrl.apply_campaign_completion_result(completion_res)
 
 
 func _on_exit_to_menu_requested() -> void:

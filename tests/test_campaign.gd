@@ -9,6 +9,7 @@ const TEST_CORRUPT_SAVE_PATH := "user://test_campaign_stage4a_corrupt.json"
 const TEST_BACKUP_SAVE_PATH := "user://test_campaign_stage4a_backup.json"
 const TEST_NAV_SAVE_PATH := "user://test_campaign_stage4a_nav.json"
 const TEST_COMPAT_SAVE_PATH := "user://test_campaign_stage4b_compat.json"
+const TEST_STAGE4D_SAVE_PATH := "user://test_campaign_stage4d.json"
 const MatchControllerScript := preload("res://scripts/game/match_controller.gd")
 
 
@@ -24,16 +25,17 @@ func _run_all_tests() -> void:
 		and _test_progression_unlock_replay_and_w10_boundary()
 		and _test_persistence_validation_and_backup_recovery()
 		and _test_stage_4b_themes_and_world_1()
+		and _test_stage_4d_objectives_and_ai()
 		and _test_end_to_end_navigation_and_match_lifecycle()
 	)
 	_cleanup_save_files()
 	if passed:
-		print("All Stage 4A & Stage 4B campaign and world theme tests passed.")
+		print("All Stage 4A, 4B, 4C & 4D campaign tests passed.")
 	quit(0 if passed else 1)
 
 
 func _cleanup_save_files() -> void:
-	for base_path in [TEST_SAVE_PATH, TEST_CORRUPT_SAVE_PATH, TEST_BACKUP_SAVE_PATH, TEST_NAV_SAVE_PATH, TEST_COMPAT_SAVE_PATH]:
+	for base_path in [TEST_SAVE_PATH, TEST_CORRUPT_SAVE_PATH, TEST_BACKUP_SAVE_PATH, TEST_NAV_SAVE_PATH, TEST_COMPAT_SAVE_PATH, TEST_STAGE4D_SAVE_PATH]:
 		for path in [base_path, "%s.bak" % base_path, "%s.tmp" % base_path]:
 			if FileAccess.file_exists(path):
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -93,7 +95,7 @@ func _test_catalog_and_level_config_contracts() -> bool:
 
 	# Verify unsupported objective metadata is explicitly distinguishable.
 	var reserved_level := CampaignLevelData.new()
-	reserved_level.objective_type = CampaignLevelData.ObjectiveType.WIN_QUICKLY
+	reserved_level.objective_type = CampaignLevelData.ObjectiveType.RESERVED_UNSUPPORTED
 	if reserved_level.is_objective_supported():
 		push_error("Reserved objective types must report is_objective_supported() == false.")
 		return false
@@ -797,3 +799,255 @@ func _test_stage_4b_themes_and_world_1() -> bool:
 		return false
 
 	return true
+
+
+func _test_stage_4d_objectives_and_ai() -> bool:
+	_cleanup_save_files()
+	var manager := CampaignManager.new(TEST_STAGE4D_SAVE_PATH)
+	var world_1 := manager.get_world("world_01")
+	if world_1 == null:
+		push_error("Missing world_01 in Stage 4D verification.")
+		return false
+
+	# 1. Verify World 1 covers all 5 supported objective types + preserves Level 10 core balance & optional bonus.
+	var seen_obj_types: Dictionary = {}
+	for lvl in world_1.levels:
+		var obj := lvl.get_objective_data()
+		if obj == null or not obj.is_supported():
+			push_error("Expected supported CampaignObjectiveData on %s." % lvl.level_id)
+			return false
+		seen_obj_types[int(obj.objective_type)] = true
+
+	for req_type in [
+		CampaignObjectiveData.ObjectiveType.STANDARD_VICTORY,
+		CampaignObjectiveData.ObjectiveType.CLEAN_VICTORY,
+		CampaignObjectiveData.ObjectiveType.TIMED_VICTORY,
+		CampaignObjectiveData.ObjectiveType.COMEBACK_VICTORY,
+		CampaignObjectiveData.ObjectiveType.PERFORMANCE_VICTORY,
+	]:
+		if not seen_obj_types.has(int(req_type)):
+			push_error("World 1 must include objective type %d." % int(req_type))
+			return false
+
+	var l10 := manager.get_level("w1_l10")
+	var l10_cfg := l10.get_gameplay_config()
+	var l10_obj := l10.get_objective_data()
+	if l10.target_score != 7 or not is_equal_approx(float(l10_cfg["ai_max_speed"]), 256.0) or not is_equal_approx(float(l10_cfg["ball_starting_speed"]), 256.0):
+		push_error("Stage 4D must preserve Level 10 core target_score and AI/ball tuning.")
+		return false
+	if l10_obj == null or not l10_obj.has_bonus_challenge():
+		push_error("Level 10 must carry optional bonus challenge metadata without blocking standard boss victory.")
+		return false
+
+	# 2. Evaluator unit checks for Clean, Timed, Comeback, Performance, and Level 10 Bonus.
+	var ev := CampaignObjectiveEvaluator.new()
+
+	# Clean Victory cap check (max AI 2)
+	var clean_obj := manager.get_level("w1_l05").get_objective_data()
+	ev.configure(clean_obj, 5)
+	var clean_early := ev.on_score_changed(3, 3)
+	if not bool(clean_early.get("mandatory_failed", false)):
+		push_error("CLEAN_VICTORY must report mandatory failure when AI exceeds score cap.")
+		return false
+	ev.configure(clean_obj, 5)
+	ev.on_score_changed(5, 2)
+	var clean_ok := ev.evaluate_match_end(true, 5, 2)
+	if not bool(clean_ok["level_cleared"]) or not bool(clean_ok["objective_completed"]):
+		push_error("CLEAN_VICTORY should succeed at exact AI cap (5-2).")
+		return false
+
+	# Timed Victory pause vs active play tracking
+	var timed_obj := manager.get_level("w1_l08").get_objective_data()
+	ev.configure(timed_obj, 5)
+	ev.step(30.0, false) # inactive/paused must NOT count
+	if not is_equal_approx(ev.get_elapsed_play_seconds(), 0.0):
+		push_error("Inactive or paused time must not advance Timed Victory timer.")
+		return false
+	var step_expire := ev.step(61.0, true)
+	if not bool(step_expire.get("mandatory_failed", false)):
+		push_error("TIMED_VICTORY must fail when active time exceeds limit.")
+		return false
+
+	# Comeback Victory threshold enforcement
+	var comeback_obj := manager.get_level("w1_l04").get_objective_data()
+	ev.configure(comeback_obj, 5)
+	ev.on_score_changed(5, 1)
+	var comeback_fail := ev.evaluate_match_end(true, 5, 1)
+	if not bool(comeback_fail["match_won"]) or bool(comeback_fail["objective_completed"]) or bool(comeback_fail["level_cleared"]):
+		push_error("COMEBACK_VICTORY win without AI reaching 2 pts must not clear the level.")
+		return false
+	ev.configure(comeback_obj, 5)
+	ev.on_score_changed(0, 2)
+	ev.on_score_changed(5, 2)
+	var comeback_ok := ev.evaluate_match_end(true, 5, 2)
+	if not bool(comeback_ok["level_cleared"]):
+		push_error("COMEBACK_VICTORY should clear when AI reached 2 pts before player won.")
+		return false
+
+	# Performance Victory combined margin + time
+	var perf_obj := manager.get_level("w1_l09").get_objective_data()
+	ev.configure(perf_obj, 5)
+	ev.step(25.0, true)
+	var perf_fail := ev.evaluate_match_end(true, 5, 4) # +1 margin < +2
+	if bool(perf_fail["level_cleared"]):
+		push_error("PERFORMANCE_VICTORY must fail when margin is below required +2.")
+		return false
+	ev.configure(perf_obj, 5)
+	ev.step(25.0, true)
+	var perf_ok := ev.evaluate_match_end(true, 5, 3) # +2 margin within 65s
+	if not bool(perf_ok["level_cleared"]):
+		push_error("PERFORMANCE_VICTORY should succeed when margin and time requirements are met.")
+		return false
+
+	# 3. End-to-end MatchController + Main integration for failed objective vs cleared + Level 10 optional bonus mastery.
+	var main_packed := load(MAIN_SCENE_PATH) as PackedScene
+	var main_node := main_packed.instantiate()
+	root.add_child(main_node)
+	var nav_mgr: CampaignManager = main_node.configure_campaign_save_path(TEST_STAGE4D_SAVE_PATH)
+
+	# Complete w1_l01..w1_l03 quickly so w1_l04 is unlocked.
+	for n in range(1, 4):
+		nav_mgr.record_level_completion(CampaignCatalog.format_level_id(1, n), 5, 0)
+
+	if not main_node.show_campaign_match("w1_l04"):
+		push_error("Failed launching unlocked w1_l04.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	var l4_match := main_node.get_active_screen() as MatchController
+	var hud := l4_match.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
+	var obj_label := hud.get_node_or_null("%ObjectiveHudLabel") as Label
+	var res_obj_label := hud.get_node_or_null("%ResultObjectiveLabel") as Label
+	if obj_label == null or not obj_label.visible or res_obj_label == null:
+		push_error("Expected %ObjectiveHudLabel visible during campaign match.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Sweep 5-0 on COMEBACK_VICTORY -> must fail objective and NOT unlock w1_l05.
+	for _p in range(5):
+		if l4_match.state != MatchControllerScript.MatchState.PLAYING:
+			l4_match.step_match(l4_match.point_pause_seconds + 0.1)
+			l4_match.step_match(l4_match.serve_countdown_seconds + 0.1)
+		l4_match.score_point(true)
+
+	if nav_mgr.is_level_completed("w1_l04") or nav_mgr.is_level_unlocked("w1_l05"):
+		push_error("Failing w1_l04 comeback objective must not mark complete or unlock w1_l05.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not res_obj_label.visible or not res_obj_label.text.contains("OBJECTIVE FAILED"):
+		push_error("Expected ResultObjectiveLabel to explain objective failure on w1_l04.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Restart w1_l04, let AI score 2, then win 5-2 -> clears w1_l04 and unlocks w1_l05.
+	l4_match.start_new_match()
+	for _a in range(2):
+		if l4_match.state != MatchControllerScript.MatchState.PLAYING:
+			l4_match.step_match(l4_match.point_pause_seconds + 0.1)
+			l4_match.step_match(l4_match.serve_countdown_seconds + 0.1)
+		l4_match.score_point(false)
+	for _p in range(5):
+		if l4_match.state != MatchControllerScript.MatchState.PLAYING:
+			l4_match.step_match(l4_match.point_pause_seconds + 0.1)
+			l4_match.step_match(l4_match.serve_countdown_seconds + 0.1)
+		l4_match.score_point(true)
+
+	if not nav_mgr.is_level_completed("w1_l04") or not nav_mgr.is_level_unlocked("w1_l05"):
+		push_error("Expected w1_l04 comeback victory 5-2 to clear w1_l04 and unlock w1_l05.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Complete w1_l05..w1_l09, then test w1_l10 7-6 clear (no bonus) + 7-5 bonus mastery + replay retention.
+	for n in range(5, 10):
+		nav_mgr.record_level_completion(CampaignCatalog.format_level_id(1, n), 5, 0)
+
+	l4_match.exit_to_menu_requested.emit()
+	(main_node.get_active_screen() as LevelSelect).back_to_worlds_requested.emit()
+	(main_node.get_active_screen() as WorldSelect).back_to_menu_requested.emit()
+
+	if not main_node.show_campaign_match("w1_l10"):
+		push_error("Expected unlocked w1_l10 boss level to launch.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	var l10_match := main_node.get_active_screen() as MatchController
+	for _a in range(6):
+		if l10_match.state != MatchControllerScript.MatchState.PLAYING:
+			l10_match.step_match(l10_match.point_pause_seconds + 0.1)
+			l10_match.step_match(l10_match.serve_countdown_seconds + 0.1)
+		l10_match.score_point(false)
+	for _p in range(7):
+		if l10_match.state != MatchControllerScript.MatchState.PLAYING:
+			l10_match.step_match(l10_match.point_pause_seconds + 0.1)
+			l10_match.step_match(l10_match.serve_countdown_seconds + 0.1)
+		l10_match.score_point(true)
+
+	if not nav_mgr.is_level_completed("w1_l10") or not nav_mgr.is_world_unlocked("world_02") or nav_mgr.has_bonus_completed("w1_l10"):
+		push_error("Beating Level 10 7-6 must clear w1_l10 and unlock world_02 without requiring optional bonus.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Replay 7-5 earns optional bonus mastery, and later 7-6 replay preserves mastery.
+	l10_match.start_new_match()
+	for _a in range(5):
+		if l10_match.state != MatchControllerScript.MatchState.PLAYING:
+			l10_match.step_match(l10_match.point_pause_seconds + 0.1)
+			l10_match.step_match(l10_match.serve_countdown_seconds + 0.1)
+		l10_match.score_point(false)
+	for _p in range(7):
+		if l10_match.state != MatchControllerScript.MatchState.PLAYING:
+			l10_match.step_match(l10_match.point_pause_seconds + 0.1)
+			l10_match.step_match(l10_match.serve_countdown_seconds + 0.1)
+		l10_match.score_point(true)
+	if not nav_mgr.has_bonus_completed("w1_l10"):
+		push_error("Beating Level 10 7-5 must record optional bonus mastery.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	nav_mgr.record_level_completion("w1_l10", 7, 6, {"level_cleared": true, "bonus_completed": false})
+	if not nav_mgr.has_bonus_completed("w1_l10"):
+		push_error("Replaying Level 10 without bonus must not erase prior bonus mastery.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Quick Match isolation check after Campaign match
+	l10_match.exit_to_menu_requested.emit()
+	(main_node.get_active_screen() as LevelSelect).back_to_worlds_requested.emit()
+	(main_node.get_active_screen() as WorldSelect).back_to_menu_requested.emit()
+	main_node.show_quick_match()
+	var qm := main_node.get_active_screen() as MatchController
+	var qm_hud := qm.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
+	var qm_obj_lbl := qm_hud.get_node_or_null("%ObjectiveHudLabel") as Label
+	if qm.get_objective_evaluator().is_configured() or (qm_obj_lbl != null and qm_obj_lbl.visible):
+		push_error("Quick Match must keep CampaignObjectiveEvaluator inactive and objective HUD hidden.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# AI Stage 4D parameters keep paddle clamped inside arena bounds
+	var qm_ai := qm.get_node_or_null("AIPaddle") as AIPaddle
+	var qm_arena := qm.get_node_or_null("Arena") as Arena
+	qm_ai.reaction_delay = 0.12
+	qm_ai.prediction_accuracy = 0.65
+	qm_ai.mistake_probability = 0.25
+	qm_ai.set_active(true)
+	qm_ai.update_ball_observation(Vector2(200.0, 999.0), Vector2(220.0, 140.0))
+	for _step in range(10):
+		qm_ai.step_ai(0.05)
+	if qm_ai.global_position.y < qm_arena.get_top_y() or qm_ai.global_position.y > qm_arena.get_bottom_y():
+		push_error("AI paddle left arena vertical bounds with Stage 4D difficulty tuning.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	root.remove_child(main_node)
+	main_node.free()
+	return true
+

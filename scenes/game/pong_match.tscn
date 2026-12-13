@@ -296,6 +296,16 @@ theme_override_font_sizes/font_size = 10
 text = "FIRST TO 5"
 horizontal_alignment = 1
 
+[node name="ObjectiveHudLabel" type="Label" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin/TopBarHBox/CenterInfoBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.219608, 0.741176, 0.972549, 1)
+theme_override_font_sizes/font_size = 9
+text = "STANDARD VICTORY"
+horizontal_alignment = 1
+autowrap_mode = 3
+
 [node name="AIScoreBox" type="VBoxContainer" parent="HUDLayer/MatchHUD/TopBarPanel/TopBarMargin/TopBarHBox"]
 custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
@@ -341,16 +351,17 @@ anchor_bottom = 0.5
 offset_left = -130.0
 offset_top = -64.0
 offset_right = 130.0
-offset_bottom = 16.0
+offset_bottom = 26.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.984314, 0.74902, 0.141176, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "SERVE -> AI
 3"
 horizontal_alignment = 1
 vertical_alignment = 1
+autowrap_mode = 3
 
 [node name="PauseOverlay" type="ColorRect" parent="HUDLayer/MatchHUD"]
 unique_name_in_owner = true
@@ -481,6 +492,16 @@ theme_override_colors/font_color = Color(0.796078, 0.835294, 0.882353, 1)
 theme_override_font_sizes/font_size = 13
 text = "FINAL SCORE  5 - 0"
 horizontal_alignment = 1
+
+[node name="ResultObjectiveLabel" type="Label" parent="HUDLayer/MatchHUD/ResultOverlay/ResultCenter/ResultCard/ResultMargin/ResultVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.219608, 0.741176, 0.972549, 1)
+theme_override_font_sizes/font_size = 11
+text = ""
+horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="ResultRestartButton" type="Button" parent="HUDLayer/MatchHUD/ResultOverlay/ResultCenter/ResultCard/ResultMargin/ResultVBox"]
 unique_name_in_owner = true
