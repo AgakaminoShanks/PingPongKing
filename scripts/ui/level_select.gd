@@ -243,6 +243,8 @@ func _update_selected_info() -> void:
 		var obj_line := "%s: %s" % [level.get_objective_title(), level.get_objective_description()]
 		if obj_data != null and obj_data.has_bonus_challenge():
 			obj_line += "\nBONUS: %s" % obj_data.get_bonus_description()
+		if level.is_powerups_enabled():
+			obj_line += " · [POWER-UPS ACTIVE]"
 		_selected_objective_label.text = obj_line
 	if _selected_best_label != null:
 		var best := _campaign_manager.get_best_score(level.level_id)

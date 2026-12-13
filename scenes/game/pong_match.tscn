@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/match_controller.gd" id="1_match"]
 [ext_resource type="Script" path="res://scripts/game/arena.gd" id="2_arena"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/game/ball.gd" id="5_ball"]
 [ext_resource type="Script" path="res://scripts/ui/match_hud.gd" id="6_hud"]
 [ext_resource type="Script" path="res://scripts/themes/world_theme_renderer.gd" id="7_theme_renderer"]
+[ext_resource type="Script" path="res://scripts/powerups/power_up_manager.gd" id="8_powerup_manager"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wall"]
 size = Vector2(360, 8)
@@ -145,6 +146,9 @@ offset_right = 350.0
 offset_bottom = 624.0
 mouse_filter = 2
 color = Color(0.219608, 0.741176, 0.972549, 1)
+
+[node name="PowerUpManager" type="Node2D" parent="Arena"]
+script = ExtResource("8_powerup_manager")
 
 [node name="TopWall" type="StaticBody2D" parent="Arena"]
 position = Vector2(180, 96)
@@ -362,6 +366,45 @@ text = "SERVE -> AI
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 3
+
+[node name="PowerUpToastLabel" type="Label" parent="HUDLayer/MatchHUD"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 20.0
+offset_top = 104.0
+offset_right = -20.0
+offset_bottom = 122.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.219608, 0.741176, 0.972549, 1)
+theme_override_font_sizes/font_size = 11
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PowerUpHudLabel" type="Label" parent="HUDLayer/MatchHUD"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -15.0
+offset_right = -12.0
+offset_bottom = -1.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.796078, 0.835294, 0.882353, 1)
+theme_override_font_sizes/font_size = 9
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="PauseOverlay" type="ColorRect" parent="HUDLayer/MatchHUD"]
 unique_name_in_owner = true

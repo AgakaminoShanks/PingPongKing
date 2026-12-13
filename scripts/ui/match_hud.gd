@@ -13,6 +13,8 @@ signal menu_pressed
 @onready var _opponent_label: Label = %OpponentLabel
 @onready var _target_label: Label = %TargetLabel
 @onready var _objective_hud_label: Label = %ObjectiveHudLabel
+@onready var _powerup_toast_label: Label = %PowerUpToastLabel
+@onready var _powerup_hud_label: Label = %PowerUpHudLabel
 @onready var _center_banner: Label = %CenterBanner
 @onready var _pause_button: Button = %PauseButton
 @onready var _pause_overlay: Control = %PauseOverlay
@@ -32,6 +34,8 @@ var _boss_intro_banner: String = ""
 var _boss_victory_banner: String = ""
 var _objective_title: String = ""
 var _objective_desc: String = ""
+var _powerups_enabled: bool = false
+var _powerup_toast_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -39,10 +43,21 @@ func _ready() -> void:
 	set_paused_visible(false)
 	hide_match_result()
 	hide_center_banner()
+	clear_powerups()
 	if _objective_hud_label != null:
 		_objective_hud_label.visible = false
 	if _result_objective_label != null:
 		_result_objective_label.visible = false
+
+
+func _process(delta: float) -> void:
+	if _powerup_toast_timer > 0.0:
+		_powerup_toast_timer -= delta
+		if _powerup_toast_timer <= 0.0:
+			_powerup_toast_timer = 0.0
+			if _powerup_toast_label != null:
+				_powerup_toast_label.visible = false
+				_powerup_toast_label.text = ""
 
 
 func _exit_tree() -> void:
@@ -102,6 +117,69 @@ func set_boss_presentation(boss_profile: Dictionary) -> void:
 			_target_label.add_theme_color_override("font_color", accent)
 		else:
 			_target_label.add_theme_color_override("font_color", Color(0.580392, 0.639216, 0.721569, 1))
+
+
+func set_powerups_enabled(enabled: bool) -> void:
+	_powerups_enabled = enabled
+	if not enabled:
+		clear_powerups()
+	elif _powerup_hud_label != null:
+		_powerup_hud_label.visible = false
+		_powerup_hud_label.text = ""
+
+
+func update_active_powerups(effects_summary: Array) -> void:
+	if _powerup_hud_label == null:
+		return
+	if not _powerups_enabled or effects_summary.is_empty():
+		_powerup_hud_label.visible = false
+		_powerup_hud_label.text = ""
+		return
+
+	var parts: Array[String] = []
+	for item_variant in effects_summary:
+		if not (item_variant is Dictionary):
+			continue
+		var item := item_variant as Dictionary
+		var badge := str(item.get("badge", ""))
+		var side := int(item.get("target_side", 0))
+		var side_tag := ""
+		if side < 0:
+			side_tag = "YOU "
+		elif side > 0:
+			side_tag = "AI "
+		var charges := int(item.get("charges_remaining", 0))
+		if charges > 0:
+			parts.append("%s%s [%d HIT]" % [side_tag, badge, charges])
+		else:
+			parts.append("%s%s %.1fs" % [side_tag, badge, float(item.get("remaining_seconds", 0.0))])
+		if parts.size() >= 3:
+			break
+
+	_powerup_hud_label.text = " · ".join(parts)
+	_powerup_hud_label.visible = not parts.is_empty()
+
+
+func show_powerup_banner(message: String, color: Color = Color(0.219608, 0.741176, 0.972549, 1)) -> void:
+	if _powerup_toast_label == null or not _powerups_enabled:
+		return
+	var trimmed := message.strip_edges()
+	if trimmed.is_empty():
+		return
+	_powerup_toast_label.text = trimmed
+	_powerup_toast_label.add_theme_color_override("font_color", color)
+	_powerup_toast_label.visible = true
+	_powerup_toast_timer = 1.4
+
+
+func clear_powerups() -> void:
+	_powerup_toast_timer = 0.0
+	if _powerup_hud_label != null:
+		_powerup_hud_label.visible = false
+		_powerup_hud_label.text = ""
+	if _powerup_toast_label != null:
+		_powerup_toast_label.visible = false
+		_powerup_toast_label.text = ""
 
 
 func set_opponent_name(opponent_name: String, target_score: int) -> void:

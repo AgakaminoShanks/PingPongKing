@@ -31,6 +31,7 @@ enum ObjectiveType {
 @export var objective_config: Dictionary = {}
 @export var objective_data: CampaignObjectiveData
 @export var opponent_config: Dictionary = {}
+@export var powerup_config: Dictionary = {}
 @export var required_level_ids: Array[String] = []
 @export var is_placeholder: bool = false
 
@@ -81,6 +82,29 @@ func get_display_code() -> String:
 	return "W%d-%02d" % [world_order, level_number]
 
 
+func get_powerup_config() -> Dictionary:
+	var enabled := bool(powerup_config.get("enabled", false))
+	var allowed: Array[String] = []
+	var raw_allowed: Variant = powerup_config.get("allowed_types", [])
+	if raw_allowed is Array:
+		for item in (raw_allowed as Array):
+			var id_str := str(item)
+			if not id_str.is_empty() and not allowed.has(id_str):
+				allowed.append(id_str)
+	return {
+		"enabled": enabled,
+		"spawn_probability": clampf(float(powerup_config.get("spawn_probability", 0.45 if enabled else 0.0)), 0.0, 1.0),
+		"spawn_cooldown": maxf(float(powerup_config.get("spawn_cooldown", 7.5)), 1.0),
+		"initial_delay": maxf(float(powerup_config.get("initial_delay", 3.5)), 0.5),
+		"max_simultaneous_pickups": clampi(int(powerup_config.get("max_simultaneous_pickups", 1)), 1, 2),
+		"allowed_types": allowed,
+	}
+
+
+func is_powerups_enabled() -> bool:
+	return bool(powerup_config.get("enabled", false))
+
+
 func get_gameplay_config() -> Dictionary:
 	var obj := get_objective_data()
 	return {
@@ -101,6 +125,7 @@ func get_gameplay_config() -> Dictionary:
 		"objective_supported": is_objective_supported(),
 		"objective_config": objective_config.duplicate(true),
 		"objective_data": obj.to_dict() if obj != null else {},
+		"powerup_config": get_powerup_config(),
 	}
 
 

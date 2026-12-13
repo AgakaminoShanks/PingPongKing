@@ -50,6 +50,8 @@ var _active_theme_id: String = WorldThemeCatalog.QUICK_MATCH_THEME_ID
 var _active_environment_id: String = WorldThemeCatalog.QUICK_MATCH_ENV_ID
 var _has_explicit_config: bool = false
 var _pending_opponent_config: Dictionary = {}
+var _pending_powerup_config: Dictionary = {"enabled": false}
+var _reduced_effects: bool = false
 var _match_result_emitted: bool = false
 var _active_objective_data: CampaignObjectiveData
 var _objective_evaluator: CampaignObjectiveEvaluator = CampaignObjectiveEvaluator.new()
@@ -72,6 +74,7 @@ var _hud: MatchHUD
 var _left_goal: Area2D
 var _right_goal: Area2D
 var _theme_renderer: WorldThemeRenderer
+var _power_up_manager: PowerUpManager
 var _visual_nodes: Dictionary = {}
 
 
@@ -102,6 +105,7 @@ func configure_quick_match() -> void:
 	target_score = DEFAULT_TARGET_SCORE
 	opponent_name = DEFAULT_OPPONENT_NAME
 	_pending_opponent_config = {}
+	_pending_powerup_config = {"enabled": false}
 	_has_explicit_config = true
 	if is_node_ready() and _arena != null and _player_paddle != null and _ai_paddle != null and _ball != null:
 		start_new_match()
@@ -129,6 +133,7 @@ func configure_campaign_level(world_data: CampaignWorldData, level_data: Campaig
 	_objective_evaluator.configure(_active_objective_data, target_score)
 	opponent_name = level_data.get_opponent_name()
 	_pending_opponent_config = level_data.opponent_config.duplicate(true)
+	_pending_powerup_config = level_data.get_powerup_config()
 	_has_explicit_config = true
 	if is_node_ready() and _arena != null and _player_paddle != null and _ai_paddle != null and _ball != null:
 		start_new_match()
@@ -148,6 +153,10 @@ func get_active_environment_id() -> String:
 
 func get_theme_renderer() -> WorldThemeRenderer:
 	return _theme_renderer
+
+
+func get_power_up_manager() -> PowerUpManager:
+	return _power_up_manager
 
 
 func get_active_boss_profile() -> Dictionary:
@@ -174,8 +183,11 @@ func set_visual_quality_mode(mode: int) -> void:
 
 
 func set_reduced_effects(enabled: bool) -> void:
+	_reduced_effects = enabled
 	if _theme_renderer != null:
 		_theme_renderer.set_reduced_effects(enabled)
+	if _power_up_manager != null:
+		_power_up_manager.set_reduced_effects(enabled)
 
 
 func set_theme_animation_enabled(enabled: bool) -> void:
@@ -197,6 +209,7 @@ func get_campaign_context() -> Dictionary:
 		"objective_supported": _active_objective_data.is_supported() if _active_objective_data != null else true,
 		"objective_config": campaign_objective_config.duplicate(true),
 		"objective_data": _active_objective_data.to_dict() if _active_objective_data != null else {},
+		"powerup_config": _pending_powerup_config.duplicate(true),
 	}
 
 
@@ -207,7 +220,8 @@ func setup_dependencies(
 	ball: Ball,
 	hud: MatchHUD = null,
 	left_goal: Area2D = null,
-	right_goal: Area2D = null
+	right_goal: Area2D = null,
+	power_up_manager: PowerUpManager = null
 ) -> void:
 	_disconnect_signals()
 	_arena = arena
@@ -217,6 +231,8 @@ func setup_dependencies(
 	_hud = hud
 	_left_goal = left_goal
 	_right_goal = right_goal
+	if power_up_manager != null:
+		_power_up_manager = power_up_manager
 	_connect_signals()
 
 
@@ -243,20 +259,29 @@ func start_new_match() -> void:
 	if _arena != null:
 		var center := _arena.get_center()
 		if _player_paddle != null:
+			_player_paddle.reset_power_up_modifiers()
 			_player_paddle.configure(_arena, Vector2(_arena.get_left_x() + paddle_margin_x, center.y))
 			_player_paddle.set_input_enabled(false)
 		if _ai_paddle != null:
+			_ai_paddle.reset_power_up_modifiers()
 			_ai_paddle.configure(_arena, Vector2(_arena.get_right_x() - paddle_margin_x, center.y))
 			_ai_paddle.set_active(false)
 		if _ball != null:
+			_ball.reset_power_up_modifiers()
 			_ball.configure(_arena)
 			_ball.set_active(false)
+
+	var pu_cfg: Dictionary = _pending_powerup_config if match_mode == MatchMode.CAMPAIGN_MATCH else {"enabled": false}
+	if _power_up_manager != null:
+		_power_up_manager.configure(_arena, _player_paddle, _ai_paddle, _ball, pu_cfg, _reduced_effects)
 
 	if _hud != null:
 		_hud.set_opponent_name(opponent_name, target_score)
 		_hud.set_scores(player_score, ai_score)
 		_hud.set_paused_visible(false)
 		_hud.hide_match_result()
+		_hud.set_powerups_enabled(bool(pu_cfg.get("enabled", false)))
+		_hud.clear_powerups()
 		if match_mode == MatchMode.CAMPAIGN_MATCH and _active_objective_data != null:
 			_hud.set_objective_info(_active_objective_data.display_name, _active_objective_data.description)
 			_hud.update_objective_status(_objective_evaluator.get_live_status(player_score, ai_score))
@@ -311,6 +336,8 @@ func _apply_theme_presentation() -> void:
 		_set_visual_color("player_paddle", colors["player_paddle"])
 		_set_visual_color("ai_paddle", colors["ai_paddle"])
 		_set_visual_color("ball", colors["ball"])
+		if _ball != null and colors["ball"] is Color:
+			_ball.set_base_visual_color(colors["ball"] as Color)
 
 	if _theme_renderer != null:
 		var playfield := _arena.get_playfield_rect() if _arena != null else Rect2(12.0, 100.0, 336.0, 516.0)
@@ -337,6 +364,8 @@ func pause_match() -> void:
 		_player_paddle.set_input_enabled(false)
 	if _ai_paddle != null:
 		_ai_paddle.set_active(false)
+	if _power_up_manager != null:
+		_power_up_manager.set_paused(true)
 	if _hud != null:
 		_hud.set_paused_visible(true)
 
@@ -346,6 +375,8 @@ func resume_match() -> void:
 		return
 	if _hud != null:
 		_hud.set_paused_visible(false)
+	if _power_up_manager != null:
+		_power_up_manager.set_paused(false)
 	_set_state(_state_before_pause)
 	if state == MatchState.PLAYING:
 		if _ball != null:
@@ -406,6 +437,15 @@ func _finalize_match_end(player_won_match: bool) -> void:
 		_player_paddle.set_input_enabled(false)
 	if _ai_paddle != null:
 		_ai_paddle.set_active(false)
+	if _power_up_manager != null:
+		_power_up_manager.clear_all()
+	else:
+		if _player_paddle != null:
+			_player_paddle.reset_power_up_modifiers()
+		if _ai_paddle != null:
+			_ai_paddle.reset_power_up_modifiers()
+		if _ball != null:
+			_ball.reset_power_up_modifiers()
 
 	if match_mode == MatchMode.CAMPAIGN_MATCH and _objective_evaluator.is_configured():
 		_last_objective_report = _objective_evaluator.evaluate_match_end(player_won_match, player_score, ai_score)
@@ -422,6 +462,7 @@ func _finalize_match_end(player_won_match: bool) -> void:
 	_set_state(MatchState.PLAYER_WON if outcome_success else MatchState.PLAYER_LOST)
 	if _hud != null:
 		_hud.hide_center_banner()
+		_hud.clear_powerups()
 		_hud.show_match_result(outcome_success, player_score, ai_score)
 		if match_mode == MatchMode.CAMPAIGN_MATCH:
 			_hud.set_campaign_result_details(_last_objective_report)
@@ -440,6 +481,8 @@ func _physics_process(delta: float) -> void:
 func step_match(delta: float) -> void:
 	match state:
 		MatchState.READY_SERVE:
+			if _power_up_manager != null:
+				_power_up_manager.step_powerups(delta, false)
 			_state_timer -= delta
 			if _hud != null:
 				_hud.show_serve_countdown(maxf(_state_timer, 0.0), _next_serve_dir)
@@ -448,6 +491,8 @@ func step_match(delta: float) -> void:
 		MatchState.PLAYING:
 			if _ball != null and _ai_paddle != null:
 				_ai_paddle.update_ball_observation(_ball.global_position, _ball.velocity)
+			if _power_up_manager != null:
+				_power_up_manager.step_powerups(delta, true)
 			if match_mode == MatchMode.CAMPAIGN_MATCH and _objective_evaluator.is_configured():
 				var step_res := _objective_evaluator.step(delta, true)
 				if _hud != null:
@@ -457,6 +502,8 @@ func step_match(delta: float) -> void:
 					return
 			_check_goal_boundaries()
 		MatchState.POINT_SCORED:
+			if _power_up_manager != null:
+				_power_up_manager.step_powerups(delta, false)
 			_state_timer -= delta
 			if _state_timer <= 0.0:
 				_enter_serve_state()
@@ -516,8 +563,12 @@ func _check_goal_boundaries() -> void:
 	if _ball == null or _arena == null or state != MatchState.PLAYING:
 		return
 	if _ball.global_position.x < _arena.get_left_x() - _ball.ball_radius:
+		if _power_up_manager != null and _power_up_manager.try_shield_deflect_at_goal(-1):
+			return
 		score_point(false)
 	elif _ball.global_position.x > _arena.get_right_x() + _ball.ball_radius:
+		if _power_up_manager != null and _power_up_manager.try_shield_deflect_at_goal(1):
+			return
 		score_point(true)
 
 
@@ -535,6 +586,7 @@ func _bind_scene_nodes() -> void:
 	var left_goal := get_node_or_null("Arena/LeftGoal") as Area2D
 	var right_goal := get_node_or_null("Arena/RightGoal") as Area2D
 	_theme_renderer = get_node_or_null("Arena/WorldThemeRenderer") as WorldThemeRenderer
+	_power_up_manager = get_node_or_null("Arena/PowerUpManager") as PowerUpManager
 	_visual_nodes = {
 		"outer_backdrop": get_node_or_null("Arena/OuterBackdrop") as ColorRect,
 		"playfield": get_node_or_null("Arena/PlayfieldFill") as ColorRect,
@@ -547,7 +599,7 @@ func _bind_scene_nodes() -> void:
 		"ai_paddle": get_node_or_null("AIPaddle/Visual") as ColorRect,
 		"ball": get_node_or_null("Ball/Visual") as ColorRect,
 	}
-	setup_dependencies(arena, player_paddle, ai_paddle, ball, hud, left_goal, right_goal)
+	setup_dependencies(arena, player_paddle, ai_paddle, ball, hud, left_goal, right_goal, _power_up_manager)
 
 
 func _connect_signals() -> void:
@@ -564,6 +616,15 @@ func _connect_signals() -> void:
 			_hud.restart_pressed.connect(start_new_match)
 		if not _hud.menu_pressed.is_connected(_on_menu_pressed):
 			_hud.menu_pressed.connect(_on_menu_pressed)
+	if _power_up_manager != null:
+		if not _power_up_manager.power_up_collected.is_connected(_on_power_up_collected):
+			_power_up_manager.power_up_collected.connect(_on_power_up_collected)
+		if not _power_up_manager.power_up_expired.is_connected(_on_power_up_expired):
+			_power_up_manager.power_up_expired.connect(_on_power_up_expired)
+		if not _power_up_manager.active_effects_changed.is_connected(_on_active_powerups_changed):
+			_power_up_manager.active_effects_changed.connect(_on_active_powerups_changed)
+		if not _power_up_manager.shield_deflected.is_connected(_on_shield_deflected):
+			_power_up_manager.shield_deflected.connect(_on_shield_deflected)
 
 
 func _disconnect_signals() -> void:
@@ -580,16 +641,50 @@ func _disconnect_signals() -> void:
 			_hud.restart_pressed.disconnect(start_new_match)
 		if _hud.menu_pressed.is_connected(_on_menu_pressed):
 			_hud.menu_pressed.disconnect(_on_menu_pressed)
+	if _power_up_manager != null:
+		if _power_up_manager.power_up_collected.is_connected(_on_power_up_collected):
+			_power_up_manager.power_up_collected.disconnect(_on_power_up_collected)
+		if _power_up_manager.power_up_expired.is_connected(_on_power_up_expired):
+			_power_up_manager.power_up_expired.disconnect(_on_power_up_expired)
+		if _power_up_manager.active_effects_changed.is_connected(_on_active_powerups_changed):
+			_power_up_manager.active_effects_changed.disconnect(_on_active_powerups_changed)
+		if _power_up_manager.shield_deflected.is_connected(_on_shield_deflected):
+			_power_up_manager.shield_deflected.disconnect(_on_shield_deflected)
 
 
 func _on_left_goal_body_entered(body: Node2D) -> void:
 	if body == _ball:
+		if _power_up_manager != null and state == MatchState.PLAYING and _power_up_manager.try_shield_deflect_at_goal(-1):
+			return
 		score_point(false)
 
 
 func _on_right_goal_body_entered(body: Node2D) -> void:
 	if body == _ball:
+		if _power_up_manager != null and state == MatchState.PLAYING and _power_up_manager.try_shield_deflect_at_goal(1):
+			return
 		score_point(true)
+
+
+func _on_power_up_collected(data: PowerUpData, collector_side: int) -> void:
+	if _hud != null and data != null:
+		var side_tag := "YOU" if collector_side < 0 else "AI"
+		_hud.show_powerup_banner("%s: %s" % [side_tag, data.display_name], data.primary_color)
+
+
+func _on_power_up_expired(data: PowerUpData, _target_side: int) -> void:
+	if _hud != null and data != null and state == MatchState.PLAYING:
+		_hud.show_powerup_banner("%s ENDED" % data.display_name, Color(0.580392, 0.639216, 0.721569, 1))
+
+
+func _on_active_powerups_changed(effects_summary: Array) -> void:
+	if _hud != null:
+		_hud.update_active_powerups(effects_summary)
+
+
+func _on_shield_deflected(_defending_side: int) -> void:
+	if _hud != null:
+		_hud.show_powerup_banner("SHIELD BLOCKED!", Color(0.203922, 0.827451, 0.6, 1))
 
 
 func _on_menu_pressed() -> void:

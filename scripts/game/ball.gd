@@ -19,6 +19,11 @@ var _arena: Arena
 var _active: bool = false
 var _direction: Vector2 = Vector2.RIGHT
 var _current_speed: float = 0.0
+var _speed_multiplier: float = 1.0
+var _energy_ball_enabled: bool = false
+var _energy_hit_bonus: float = 0.0
+var _energy_color: Color = Color(0.85098, 0.27451, 0.937255, 1)
+var _base_visual_color: Color = Color(0.980392, 0.8, 0.0823529, 1)
 
 
 func configure(arena: Arena) -> void:
@@ -40,15 +45,73 @@ func set_active(enabled: bool) -> void:
 	if not enabled:
 		velocity = Vector2.ZERO
 	else:
-		velocity = _direction * _current_speed
+		velocity = _direction * get_effective_speed()
 
 
 func is_active() -> bool:
 	return _active
 
 
-func get_current_speed() -> float:
+func get_base_speed() -> float:
 	return _current_speed
+
+
+func get_effective_speed() -> float:
+	var cap := max_speed * maxf(_speed_multiplier, 1.0)
+	return minf(_current_speed * _speed_multiplier, cap)
+
+
+func get_current_speed() -> float:
+	return get_effective_speed()
+
+
+func get_speed_multiplier() -> float:
+	return _speed_multiplier
+
+
+func is_energy_ball_enabled() -> bool:
+	return _energy_ball_enabled
+
+
+func set_base_visual_color(col: Color) -> void:
+	_base_visual_color = col
+	_sync_ball_visual()
+
+
+func set_speed_multiplier(mult: float) -> void:
+	_speed_multiplier = clampf(mult, 0.65, 1.45)
+	if _active:
+		velocity = _direction * get_effective_speed()
+
+
+func set_energy_ball_state(enabled: bool, hit_bonus: float = 0.0, energy_col: Color = Color(0.85098, 0.27451, 0.937255, 1)) -> void:
+	_energy_ball_enabled = enabled
+	_energy_hit_bonus = maxf(hit_bonus, 0.0) if enabled else 0.0
+	_energy_color = energy_col
+	_sync_ball_visual()
+	queue_redraw()
+
+
+func reset_power_up_modifiers() -> void:
+	_speed_multiplier = 1.0
+	_energy_ball_enabled = false
+	_energy_hit_bonus = 0.0
+	_sync_ball_visual()
+	if _active:
+		velocity = _direction * get_effective_speed()
+	queue_redraw()
+
+
+func _sync_ball_visual() -> void:
+	var visual := get_node_or_null("Visual") as ColorRect
+	if visual != null:
+		visual.color = _energy_color if _energy_ball_enabled else _base_visual_color
+
+
+func _draw() -> void:
+	if _energy_ball_enabled:
+		draw_circle(Vector2.ZERO, ball_radius + 4.5, Color(_energy_color.r, _energy_color.g, _energy_color.b, 0.32))
+		draw_arc(Vector2.ZERO, ball_radius + 3.0, 0.0, TAU, 16, Color(0.98, 0.9, 1.0, 0.9), 1.4)
 
 
 func get_direction() -> Vector2:
@@ -61,8 +124,19 @@ func launch_serve(horizontal_dir: int, angle_sign: float = 1.0) -> void:
 	var angle_rad := deg_to_rad(serve_angle_deg) * dir_y
 	_direction = Vector2(cos(angle_rad) * dir_x, sin(angle_rad)).normalized()
 	_current_speed = starting_speed
-	velocity = _direction * _current_speed
+	velocity = _direction * get_effective_speed()
 	_active = true
+
+
+func deflect_from_shield(out_dir_x: int, shield_x: float) -> void:
+	var dir_sign := 1.0 if out_dir_x >= 0 else -1.0
+	_direction.x = absf(_direction.x) * dir_sign
+	if absf(_direction.x) < min_horizontal_ratio:
+		_direction.x = min_horizontal_ratio * dir_sign
+	_direction = _direction.normalized()
+	global_position.x = shield_x + dir_sign * (ball_radius + 2.0)
+	if _active:
+		velocity = _direction * get_effective_speed()
 
 
 func compute_paddle_bounce(paddle_center_y: float, paddle_half_height: float, paddle_side: int) -> Vector2:
@@ -77,18 +151,20 @@ func _physics_process(delta: float) -> void:
 	if not _active:
 		return
 
-	var travel_distance := _current_speed * delta
+	var eff_speed := get_effective_speed()
+	var travel_distance := eff_speed * delta
 	var max_step := maxf(ball_radius * 0.9, 1.0)
-	var substeps := clampi(int(ceilf(travel_distance / max_step)), 1, 8)
+	var substeps := clampi(int(ceilf(travel_distance / max_step)), 1, 12)
 	var step_delta := delta / float(substeps)
 
 	for _i in range(substeps):
-		var collision := move_and_collide(_direction * _current_speed * step_delta)
+		eff_speed = get_effective_speed()
+		var collision := move_and_collide(_direction * eff_speed * step_delta)
 		if collision != null:
 			_handle_collision(collision)
 
 	_enforce_vertical_arena_bounds()
-	velocity = _direction * _current_speed
+	velocity = _direction * get_effective_speed()
 
 
 func _handle_collision(collision: KinematicCollision2D) -> void:
@@ -107,7 +183,8 @@ func _handle_collision(collision: KinematicCollision2D) -> void:
 		)
 		if approaching_paddle and in_front_of_back_edge:
 			_direction = compute_paddle_bounce(collider.global_position.y, half_h, side)
-			_current_speed = minf(_current_speed + speed_increment, max_speed)
+			var inc := speed_increment + (_energy_hit_bonus if _energy_ball_enabled else 0.0)
+			_current_speed = minf(_current_speed + inc, max_speed)
 			var safe_x: float = collider.global_position.x + out_x * (half_w + ball_radius + 1.0)
 			if (out_x > 0.0 and global_position.x < safe_x) or (out_x < 0.0 and global_position.x > safe_x):
 				global_position.x = safe_x

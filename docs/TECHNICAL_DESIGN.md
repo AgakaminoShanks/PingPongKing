@@ -74,3 +74,18 @@ Do not create placeholder folders or empty systems without a purpose.
 - Use deterministic, reproducible test scenarios where practical.
 - Do not introduce online multiplayer, accounts, ads, analytics, purchases, or other unrequested services.
 - Major design and architecture changes require creator approval.
+
+## Implemented Stage 4D & Stage 4E Systems
+
+### Stage 4D — Campaign Objectives & Challenge Evaluation
+- `CampaignObjectiveData` (`scripts/campaign/campaign_objective_data.gd`): Serializable objective resource covering `STANDARD_VICTORY`, `CLEAN_VICTORY`, `TIMED_VICTORY`, `COMEBACK_VICTORY`, `PERFORMANCE_VICTORY`, and optional `bonus_objective` metadata.
+- `CampaignObjectiveEvaluator` (`scripts/campaign/campaign_objective_evaluator.gd`): Tracks active rally play time (ignoring serve countdowns, point pauses, and pause screens), score caps, comeback score thresholds, win margins, and optional bonus mastery without affecting Quick Match.
+
+### Stage 4E — Data-Driven Power-Up Architecture
+- `PowerUpData` (`scripts/powerups/power_up_data.gd`): Resource configuration for effect ID, type, target scope (`SELF`, `OPPONENT`, `BALL`), duration, multiplier, special modifiers, opposing IDs, stack policy, spawn weight, and color tokens.
+- `PowerUpCatalog` (`scripts/powerups/power_up_catalog.gd`): Defines the 7 core power-ups (`paddle_expansion` +40%, `paddle_reduction` -30%, `paddle_boost` +35%, `speed_boost` +28%, `slow_ball` -24%, `energy_shield` 1-hit goal barrier, `energy_ball` plasma hit bonus).
+- `PowerUpEffect` (`scripts/powerups/power_up_effect.gd`): Runtime state tracker for remaining duration, charges, refresh behavior, and HUD summaries.
+- `PowerUpPickup` (`scripts/powerups/power_up_pickup.gd`): `Area2D` arena pickup with deterministic ball-overlap detection, geometric procedural glyphs, collection burst animation, and `reduced_effects` support.
+- `PowerUpManager` (`scripts/powerups/power_up_manager.gd`): Orchestrates symmetric mid-arena spawning (`center.x ± 46px`, clear of paddles and walls), active effect timers, opposing-effect cancellation, no-compounding refresh rules, 1-hit `energy_shield` goal deflection, non-destructive `PlayerPaddle`/`AIPaddle`/`Ball` multipliers, and full cleanup on pause/restart/match end.
+- **Mode Isolation & Boss Preservation**: Quick Match keeps `PowerUpManager` disabled (`{"enabled": false}`). Campaign levels opt in selectively via `CampaignLevelData.powerup_config`; World 1 Levels 1, 2, 4, and Level 10 (`THE XENO OVERLORD`) preserve their default power-up-free balance.
+

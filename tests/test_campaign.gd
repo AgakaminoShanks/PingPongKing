@@ -26,11 +26,12 @@ func _run_all_tests() -> void:
 		and _test_persistence_validation_and_backup_recovery()
 		and _test_stage_4b_themes_and_world_1()
 		and _test_stage_4d_objectives_and_ai()
+		and _test_stage_4e_powerup_campaign_isolation()
 		and _test_end_to_end_navigation_and_match_lifecycle()
 	)
 	_cleanup_save_files()
 	if passed:
-		print("All Stage 4A, 4B, 4C & 4D campaign tests passed.")
+		print("All Stage 4A, 4B, 4C, 4D & 4E campaign tests passed.")
 	quit(0 if passed else 1)
 
 
@@ -1049,5 +1050,59 @@ func _test_stage_4d_objectives_and_ai() -> bool:
 
 	root.remove_child(main_node)
 	main_node.free()
+	return true
+
+
+func _test_stage_4e_powerup_campaign_isolation() -> bool:
+	_cleanup_save_files()
+	var manager := CampaignManager.new(TEST_STAGE4D_SAVE_PATH)
+	var world_1 := manager.get_world("world_01")
+	if world_1 == null:
+		push_error("Missing world_01 in Stage 4E verification.")
+		return false
+
+	var enabled_count := 0
+	for lvl in world_1.levels:
+		var pu_cfg := lvl.get_powerup_config()
+		if bool(pu_cfg.get("enabled", false)):
+			enabled_count += 1
+	if enabled_count == 0 or enabled_count == world_1.levels.size():
+		push_error("Stage 4E power-ups must be selectively varied across World 1 levels (got %d enabled)." % enabled_count)
+		return false
+
+	var l1 := manager.get_level("w1_l01")
+	var l10 := manager.get_level("w1_l10")
+	if l1.is_powerups_enabled() or l10.is_powerups_enabled():
+		push_error("w1_l01 and w1_l10 (Boss) must keep power-ups disabled by default.")
+		return false
+
+	var match_packed := load(PONG_MATCH_SCENE_PATH) as PackedScene
+	var match_node := match_packed.instantiate() as MatchController
+	root.add_child(match_node)
+	match_node.configure_quick_match()
+	var pu_mgr := match_node.get_power_up_manager()
+	if pu_mgr == null or pu_mgr.is_enabled():
+		push_error("Quick Match must keep PowerUpManager disabled.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	var l3 := manager.get_level("w1_l03")
+	match_node.configure_campaign_level(world_1, l3)
+	if not pu_mgr.is_enabled():
+		push_error("Expected w1_l03 campaign match to activate PowerUpManager.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	match_node.configure_campaign_level(world_1, l10)
+	if pu_mgr.is_enabled():
+		push_error("Level 10 boss match must keep PowerUpManager disabled by default.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	root.remove_child(match_node)
+	match_node.free()
 	return true
 

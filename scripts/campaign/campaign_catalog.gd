@@ -99,6 +99,7 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"objective_type": 0,
 		"objective_title": "STANDARD VICTORY",
 		"objective": "Win the match (First to 5).",
+		"powerup_config": {"enabled": false},
 	},
 	{
 		"name": "Cargo Sector",
@@ -118,6 +119,7 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"objective_title": "CLEAN VICTORY",
 		"objective": "Win First to 5, AI <= 3 pts.",
 		"max_opponent_score": 3,
+		"powerup_config": {"enabled": false},
 	},
 	{
 		"name": "Energy Conduits",
@@ -137,6 +139,13 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"objective_title": "TIMED VICTORY",
 		"objective": "Win First to 5 within 75s.",
 		"time_limit_seconds": 75.0,
+		"powerup_config": {
+			"enabled": true,
+			"spawn_probability": 0.45,
+			"spawn_cooldown": 7.5,
+			"max_simultaneous_pickups": 1,
+			"allowed_types": ["paddle_expansion", "paddle_boost", "speed_boost", "energy_ball"],
+		},
 	},
 	{
 		"name": "Observation Deck",
@@ -156,6 +165,7 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"objective_title": "COMEBACK VICTORY",
 		"objective": "Win after AI reaches 2+ pts.",
 		"min_opponent_score_reached": 2,
+		"powerup_config": {"enabled": false},
 	},
 	{
 		"name": "Security Chamber",
@@ -175,6 +185,13 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"objective_title": "CLEAN VICTORY",
 		"objective": "Win First to 5, AI <= 2 pts.",
 		"max_opponent_score": 2,
+		"powerup_config": {
+			"enabled": true,
+			"spawn_probability": 0.40,
+			"spawn_cooldown": 8.5,
+			"max_simultaneous_pickups": 1,
+			"allowed_types": ["paddle_expansion", "energy_shield", "slow_ball"],
+		},
 	},
 	{
 		"name": "Crew Quarters",
@@ -193,6 +210,13 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"objective_type": 0,
 		"objective_title": "STANDARD VICTORY",
 		"objective": "Win the duel (First to 5).",
+		"powerup_config": {
+			"enabled": true,
+			"spawn_probability": 0.50,
+			"spawn_cooldown": 7.0,
+			"max_simultaneous_pickups": 1,
+			"allowed_types": [],
+		},
 	},
 	{
 		"name": "Research Laboratory",
@@ -212,6 +236,13 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"objective_title": "PERFORMANCE VICTORY",
 		"objective": "Win First to 5 by 2+ pts.",
 		"min_margin": 2,
+		"powerup_config": {
+			"enabled": true,
+			"spawn_probability": 0.65,
+			"spawn_cooldown": 6.0,
+			"max_simultaneous_pickups": 2,
+			"allowed_types": [],
+		},
 	},
 	{
 		"name": "Reactor Core",
@@ -231,6 +262,13 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"objective_title": "TIMED VICTORY",
 		"objective": "Win First to 5 within 60s.",
 		"time_limit_seconds": 60.0,
+		"powerup_config": {
+			"enabled": true,
+			"spawn_probability": 0.60,
+			"spawn_cooldown": 6.5,
+			"max_simultaneous_pickups": 2,
+			"allowed_types": ["paddle_boost", "speed_boost", "energy_ball", "paddle_reduction"],
+		},
 	},
 	{
 		"name": "Command Bridge",
@@ -251,6 +289,13 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 		"objective": "Win by 2+ pts within 65s.",
 		"min_margin": 2,
 		"time_limit_seconds": 65.0,
+		"powerup_config": {
+			"enabled": true,
+			"spawn_probability": 0.50,
+			"spawn_cooldown": 7.5,
+			"max_simultaneous_pickups": 1,
+			"allowed_types": [],
+		},
 	},
 	{
 		"name": "Alien Throne / Ship Core",
@@ -274,6 +319,7 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 			"min_margin": 2,
 			"description": "Win by 2+ pts",
 		},
+		"powerup_config": {"enabled": false, "spawn_probability": 0.0, "allowed_types": []},
 	},
 ]
 
@@ -360,6 +406,7 @@ static func _build_level(
 		}
 		level.objective_data = CampaignObjectiveData.from_dict(obj_dict, level.target_score)
 		level.objective_config = obj_dict
+		level.powerup_config = (w1_spec.get("powerup_config", {"enabled": false}) as Dictionary).duplicate(true)
 	else:
 		var global_step: int = (world_order - 1) * LEVELS_PER_WORLD + level_number
 		level.difficulty = clampi(world_order + int((level_number - 1) / 3), 1, 10)
@@ -389,6 +436,7 @@ static func _build_level(
 		}
 		level.objective_data = CampaignObjectiveData.from_dict(ph_obj_dict, level.target_score)
 		level.objective_config = ph_obj_dict
+		level.powerup_config = {"enabled": false}
 
 	var reqs: Array[String] = []
 	if level_number > 1:

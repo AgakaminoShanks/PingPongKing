@@ -23,10 +23,13 @@ var _reaction_timer: float = 0.0
 var _was_ball_approaching: bool = false
 var _volley_mistake_offset: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _size_multiplier: float = 1.0
+var _speed_multiplier: float = 1.0
 
 
 func _ready() -> void:
 	_rng.randomize()
+	_sync_paddle_scale()
 
 
 func configure(arena: Arena, start_position: Vector2) -> void:
@@ -65,11 +68,47 @@ func get_side() -> int:
 
 
 func get_half_height() -> float:
-	return paddle_size.y * 0.5
+	return (paddle_size.y * _size_multiplier) * 0.5
 
 
 func get_half_width() -> float:
 	return paddle_size.x * 0.5
+
+
+func get_size_multiplier() -> float:
+	return _size_multiplier
+
+
+func get_speed_multiplier() -> float:
+	return _speed_multiplier
+
+
+func set_size_multiplier(mult: float) -> void:
+	_size_multiplier = clampf(mult, 0.55, 1.8)
+	_sync_paddle_scale()
+	clamp_to_arena()
+
+
+func set_speed_multiplier(mult: float) -> void:
+	_speed_multiplier = clampf(mult, 0.5, 2.0)
+
+
+func reset_power_up_modifiers() -> void:
+	_size_multiplier = 1.0
+	_speed_multiplier = 1.0
+	_sync_paddle_scale()
+	clamp_to_arena()
+
+
+func _sync_paddle_scale() -> void:
+	var half_h := get_half_height()
+	var visual := get_node_or_null("Visual") as ColorRect
+	if visual != null:
+		visual.offset_top = -half_h
+		visual.offset_bottom = half_h
+	var col_shape := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if col_shape != null:
+		col_shape.scale = Vector2(1.0, _size_multiplier)
 
 
 func clamp_to_arena() -> void:
@@ -85,8 +124,9 @@ func step_ai(delta: float) -> void:
 	if not _active or _arena == null or delta <= 0.0:
 		return
 
+	var effective_max_speed := max_speed * _speed_multiplier
 	var desired_y := _arena.get_center().y
-	var move_speed := max_speed * idle_return_factor
+	var move_speed := effective_max_speed * idle_return_factor
 
 	# Track the ball with smoothed reaction lag when heading toward the AI side (+X).
 	if _has_ball_sample and _tracked_ball_vel.x > 0.0:
@@ -103,7 +143,7 @@ func step_ai(delta: float) -> void:
 		if _reaction_timer > 0.0:
 			_reaction_timer = maxf(_reaction_timer - delta, 0.0)
 			desired_y = _perceived_target_y
-			move_speed = max_speed * idle_return_factor
+			move_speed = effective_max_speed * idle_return_factor
 		else:
 			var tracked_y := _tracked_ball_pos.y
 			var bounded_pred := clampf(prediction_accuracy, 0.0, 1.0)
@@ -111,7 +151,7 @@ func step_ai(delta: float) -> void:
 				var intercept_y := _predict_intercept_y()
 				tracked_y = lerpf(tracked_y, intercept_y, bounded_pred)
 			desired_y = tracked_y + _volley_mistake_offset
-			move_speed = max_speed
+			move_speed = effective_max_speed
 	else:
 		_was_ball_approaching = false
 		_reaction_timer = 0.0
