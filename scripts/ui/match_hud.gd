@@ -26,6 +26,8 @@ signal menu_pressed
 
 
 var _context_prefix: String = ""
+var _boss_intro_banner: String = ""
+var _boss_victory_banner: String = ""
 
 
 func _ready() -> void:
@@ -45,6 +47,18 @@ func set_match_context(context_prefix: String = "", menu_button_text: String = "
 		_pause_menu_button.text = menu_button_text
 	if _result_menu_button != null:
 		_result_menu_button.text = menu_button_text
+
+
+func set_boss_presentation(boss_profile: Dictionary) -> void:
+	var enabled := bool(boss_profile.get("enabled", false))
+	_boss_intro_banner = str(boss_profile.get("intro_banner", "")).strip_edges() if enabled else ""
+	_boss_victory_banner = str(boss_profile.get("victory_banner", "")).strip_edges() if enabled else ""
+	if _target_label != null:
+		if enabled:
+			var accent: Color = boss_profile.get("aura_color", Color(0.85098, 0.27451, 0.937255, 1))
+			_target_label.add_theme_color_override("font_color", accent)
+		else:
+			_target_label.add_theme_color_override("font_color", Color(0.580392, 0.639216, 0.721569, 1))
 
 
 func set_opponent_name(opponent_name: String, target_score: int) -> void:
@@ -69,7 +83,10 @@ func show_serve_countdown(seconds_left: float, serve_dir: int) -> void:
 		return
 	var ticks := maxi(int(ceilf(seconds_left * 2.5)), 1)
 	var direction_text := "SERVE -> AI" if serve_dir >= 0 else "<- SERVE TO YOU"
-	_center_banner.text = "%s\n%d" % [direction_text, ticks]
+	if not _boss_intro_banner.is_empty():
+		_center_banner.text = "%s\n%s · %d" % [_boss_intro_banner, direction_text, ticks]
+	else:
+		_center_banner.text = "%s\n%d" % [direction_text, ticks]
 	_center_banner.visible = true
 
 
@@ -96,7 +113,10 @@ func show_match_result(player_won: bool, player_score: int, ai_score: int) -> vo
 	if _result_title_label != null:
 		_result_title_label.text = "YOU WIN!" if player_won else "AI WINS!"
 	if _final_score_label != null:
-		_final_score_label.text = "FINAL SCORE  %d - %d" % [player_score, ai_score]
+		if player_won and not _boss_victory_banner.is_empty():
+			_final_score_label.text = "%s\nFINAL SCORE  %d - %d" % [_boss_victory_banner, player_score, ai_score]
+		else:
+			_final_score_label.text = "FINAL SCORE  %d - %d" % [player_score, ai_score]
 	if _result_overlay != null:
 		_result_overlay.visible = true
 	if _pause_button != null:

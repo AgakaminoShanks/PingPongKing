@@ -676,7 +676,14 @@ func _test_stage_4b_themes_and_world_1() -> bool:
 		return false
 
 	var seen_variants: Dictionary = {}
-	for lvl in world_1.levels:
+	for idx in range(world_1.levels.size()):
+		var lvl := world_1.levels[idx]
+		if not w1_theme.validate_environment_config(lvl.environment_id):
+			push_error("Stage 4C environment validation failed for %s." % lvl.environment_id)
+			root.remove_child(match_node)
+			match_node.free()
+			return false
+
 		match_node.configure_campaign_level(world_1, lvl)
 		if match_node.get_active_theme_id() != WorldThemeCatalog.WORLD_1_THEME_ID:
 			push_error("Expected alien_spaceship active theme on %s." % lvl.level_id)
@@ -695,11 +702,68 @@ func _test_stage_4b_themes_and_world_1() -> bool:
 			match_node.free()
 			return false
 		seen_variants[variant_key] = true
+
+		var light_prof := renderer.get_active_lighting_profile()
+		var part_prof := renderer.get_active_particle_profile()
+		var boss_prof := match_node.get_active_boss_profile()
+		if not bool(light_prof.get("enabled", false)) or not bool(part_prof.get("enabled", false)):
+			push_error("Expected lighting and particle profiles enabled on %s." % lvl.level_id)
+			root.remove_child(match_node)
+			match_node.free()
+			return false
+		if renderer.get_active_particle_count() <= 0 or renderer.get_active_decoration_count() <= 0:
+			push_error("Expected active particles and decorations on %s." % lvl.level_id)
+			root.remove_child(match_node)
+			match_node.free()
+			return false
+		if idx < 9 and bool(boss_prof.get("enabled", false)):
+			push_error("Non-boss level %s must not enable boss presentation." % lvl.level_id)
+			root.remove_child(match_node)
+			match_node.free()
+			return false
+		if idx == 9 and (not bool(boss_prof.get("enabled", false)) or str(boss_prof.get("title", "")) != "THE XENO OVERLORD"):
+			push_error("Expected boss presentation profile active on w1_l10 / w1_alien_throne.")
+			root.remove_child(match_node)
+			match_node.free()
+			return false
+
 		if arena.get_playfield_rect() != baseline_rect:
 			push_error("Theme application altered Arena playfield dimensions on %s." % lvl.level_id)
 			root.remove_child(match_node)
 			match_node.free()
 			return false
+
+	# Verify animation disable & reduced-effects mode preserve visibility and reduce overhead safely.
+	var high_particles := renderer.get_active_particle_count()
+	match_node.set_theme_animation_enabled(false)
+	if not renderer.visible or renderer.is_animation_enabled() or renderer.is_processing():
+		push_error("Disabling animation must keep environment visible while halting _process.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.set_theme_animation_enabled(true)
+	if not renderer.is_processing():
+		push_error("Re-enabling animation on animated World 1 level must restore _process.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	match_node.set_reduced_effects(true)
+	var reduced_particles := renderer.get_active_particle_count()
+	if not renderer.visible or not renderer.is_reduced_effects() or reduced_particles >= high_particles or renderer.is_processing():
+		push_error("Reduced-effects mode must preserve environment visibility, lower particle count, and disable continuous redraws.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.set_reduced_effects(false)
+
+	# Verify switching back to Quick Match resets particles, decorations, and boss presentation.
+	match_node.configure_quick_match()
+	if renderer.visible or renderer.get_active_particle_count() != 0 or renderer.get_active_decoration_count() != 0 or bool(match_node.get_active_boss_profile().get("enabled", false)):
+		push_error("Returning from Campaign Boss to Quick Match leaked theme effects or boss presentation.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
 
 	root.remove_child(match_node)
 	match_node.free()

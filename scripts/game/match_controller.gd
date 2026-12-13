@@ -140,6 +140,26 @@ func get_theme_renderer() -> WorldThemeRenderer:
 	return _theme_renderer
 
 
+func get_active_boss_profile() -> Dictionary:
+	var theme := WorldThemeCatalog.get_theme_for_world(campaign_world_id) if match_mode == MatchMode.CAMPAIGN_MATCH and not campaign_world_id.is_empty() else WorldThemeCatalog.get_quick_match_theme()
+	return theme.get_boss_profile(_active_environment_id)
+
+
+func set_visual_quality_mode(mode: int) -> void:
+	if _theme_renderer != null:
+		_theme_renderer.set_quality_mode(mode)
+
+
+func set_reduced_effects(enabled: bool) -> void:
+	if _theme_renderer != null:
+		_theme_renderer.set_reduced_effects(enabled)
+
+
+func set_theme_animation_enabled(enabled: bool) -> void:
+	if _theme_renderer != null:
+		_theme_renderer.set_animation_enabled(enabled)
+
+
 func get_campaign_context() -> Dictionary:
 	return {
 		"match_mode": match_mode,
@@ -252,6 +272,9 @@ func _apply_theme_presentation() -> void:
 	if _theme_renderer != null:
 		var playfield := _arena.get_playfield_rect() if _arena != null else Rect2(12.0, 100.0, 336.0, 516.0)
 		_theme_renderer.apply_theme(theme, env_id, playfield)
+	if _hud != null:
+		var boss_prof := theme.get_boss_profile(env_id) if theme != null and match_mode == MatchMode.CAMPAIGN_MATCH else {"enabled": false}
+		_hud.set_boss_presentation(boss_prof)
 
 
 func _set_visual_color(key: String, color_value: Variant) -> void:
