@@ -23,6 +23,7 @@ var _arena: Arena
 var _player_paddle: PlayerPaddle
 var _ai_paddle: AIPaddle
 var _ball: Ball
+var _boss_manager: BossManager
 
 var _enabled: bool = false
 var _paused: bool = false
@@ -90,6 +91,16 @@ func is_enabled() -> bool:
 
 func set_paused(paused: bool) -> void:
 	_paused = paused
+
+
+func set_boss_manager(boss_manager: BossManager) -> void:
+	_boss_manager = boss_manager
+
+
+func get_boss_interaction_rules() -> Dictionary:
+	if _boss_manager != null:
+		return _boss_manager.query_powerup_interaction_rules()
+	return {"denied_ids": [], "corrupted_map": {}, "weakness_ids": []}
 
 
 func set_reduced_effects(enabled: bool) -> void:
@@ -281,6 +292,8 @@ func _on_pickup_collected(pickup: PowerUpPickup, collector_side: int) -> void:
 	if data == null:
 		return
 	activate_power_up(data.power_up_id, collector_side)
+	if _boss_manager != null and collector_side < 0:
+		_boss_manager.evaluate_powerup_weakness(data)
 	power_up_collected.emit(data, collector_side)
 
 

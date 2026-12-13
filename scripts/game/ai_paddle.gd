@@ -25,6 +25,13 @@ var _volley_mistake_offset: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _size_multiplier: float = 1.0
 var _speed_multiplier: float = 1.0
+var _boss_size_multiplier: float = 1.0
+var _boss_speed_multiplier: float = 1.0
+var _boss_visual_profile: Dictionary = {}
+var _boss_visual_state: String = "idle"
+var _boss_visual_progress: float = 0.0
+var _boss_anim_time: float = 0.0
+var _reduced_effects: bool = false
 
 
 func _ready() -> void:
@@ -68,7 +75,7 @@ func get_side() -> int:
 
 
 func get_half_height() -> float:
-	return (paddle_size.y * _size_multiplier) * 0.5
+	return (paddle_size.y * _size_multiplier * _boss_size_multiplier) * 0.5
 
 
 func get_half_width() -> float:
@@ -93,6 +100,39 @@ func set_speed_multiplier(mult: float) -> void:
 	_speed_multiplier = clampf(mult, 0.5, 2.0)
 
 
+func set_boss_modifiers(size_mult: float = 1.0, speed_mult: float = 1.0) -> void:
+	_boss_size_multiplier = clampf(size_mult, 0.55, 1.8)
+	_boss_speed_multiplier = clampf(speed_mult, 0.4, 2.0)
+	_sync_paddle_scale()
+	clamp_to_arena()
+
+
+func set_boss_visual_profile(profile: Dictionary) -> void:
+	_boss_visual_profile = profile.duplicate(true)
+	_boss_visual_state = "idle"
+	_boss_visual_progress = 0.0
+	queue_redraw()
+
+
+func set_boss_visual_state(state_name: String, progress: float = 0.0) -> void:
+	_boss_visual_state = state_name
+	_boss_visual_progress = clampf(progress, 0.0, 1.0)
+	queue_redraw()
+
+
+func set_reduced_effects(enabled: bool) -> void:
+	_reduced_effects = enabled
+	queue_redraw()
+
+
+func get_boss_visual_state() -> String:
+	return _boss_visual_state
+
+
+func has_boss_visual_profile() -> bool:
+	return not _boss_visual_profile.is_empty() and not str(_boss_visual_profile.get("style", "")).is_empty()
+
+
 func reset_power_up_modifiers() -> void:
 	_size_multiplier = 1.0
 	_speed_multiplier = 1.0
@@ -100,7 +140,17 @@ func reset_power_up_modifiers() -> void:
 	clamp_to_arena()
 
 
+func reset_boss_modifiers() -> void:
+	if is_equal_approx(_boss_size_multiplier, 1.0) and is_equal_approx(_boss_speed_multiplier, 1.0):
+		return
+	_boss_size_multiplier = 1.0
+	_boss_speed_multiplier = 1.0
+	_sync_paddle_scale()
+	clamp_to_arena()
+
+
 func _sync_paddle_scale() -> void:
+	var total_size := _size_multiplier * _boss_size_multiplier
 	var half_h := get_half_height()
 	var visual := get_node_or_null("Visual") as ColorRect
 	if visual != null:
@@ -108,7 +158,7 @@ func _sync_paddle_scale() -> void:
 		visual.offset_bottom = half_h
 	var col_shape := get_node_or_null("CollisionShape2D") as CollisionShape2D
 	if col_shape != null:
-		col_shape.scale = Vector2(1.0, _size_multiplier)
+		col_shape.scale = Vector2(1.0, total_size)
 
 
 func clamp_to_arena() -> void:
@@ -117,6 +167,9 @@ func clamp_to_arena() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if has_boss_visual_profile() and not _reduced_effects and delta > 0.0:
+		_boss_anim_time += delta
+		queue_redraw()
 	step_ai(delta)
 
 
@@ -124,7 +177,7 @@ func step_ai(delta: float) -> void:
 	if not _active or _arena == null or delta <= 0.0:
 		return
 
-	var effective_max_speed := max_speed * _speed_multiplier
+	var effective_max_speed := max_speed * _speed_multiplier * _boss_speed_multiplier
 	var desired_y := _arena.get_center().y
 	var move_speed := effective_max_speed * idle_return_factor
 
@@ -190,4 +243,58 @@ func _predict_intercept_y() -> float:
 	if mod_y > span:
 		mod_y = period - mod_y
 	return top_bound + mod_y
+
+
+func _draw() -> void:
+	if not has_boss_visual_profile():
+		return
+
+	var style := str(_boss_visual_profile.get("style", ""))
+	if style != "xeno_orb":
+		return
+
+	var primary: Color = _boss_visual_profile.get("primary_color", Color(0.24, 0.92, 0.45, 1))
+	var secondary: Color = _boss_visual_profile.get("secondary_color", Color(0.66, 0.28, 0.96, 1))
+	var eye_col: Color = _boss_visual_profile.get("eye_color", Color(0.75, 1.0, 0.35, 1))
+	var half_h := get_half_height()
+	var is_telegraph := _boss_visual_state == "telegraph"
+	var is_active := _boss_visual_state == "active" or _boss_visual_state == "cast"
+	var is_cooldown := _boss_visual_state == "cooldown"
+
+	var glow_alpha := 0.24
+	if is_telegraph:
+		glow_alpha = 0.55 + 0.25 * (0.5 if _reduced_effects else 0.5 + 0.5 * sin(_boss_anim_time * 10.0))
+	elif is_active:
+		glow_alpha = 0.45
+	elif is_cooldown:
+		glow_alpha = 0.14
+
+	# Layered organic aura around paddle body without altering collision shape.
+	draw_rect(Rect2(-8.0, -half_h - 3.0, 16.0, half_h * 2.0 + 6.0), Color(secondary.r, secondary.g, secondary.b, glow_alpha * 0.7))
+
+	# Tentacle-inspired bio tendrils along outer edge and tips.
+	var tentacle_count := clampi(int(_boss_visual_profile.get("tentacle_count", 6)), 2, 8)
+	for i in range(tentacle_count):
+		var t := float(i) / float(maxi(tentacle_count - 1, 1))
+		var base_y := lerpf(-half_h + 6.0, half_h - 6.0, t)
+		var sway := 0.0 if _reduced_effects else sin(_boss_anim_time * 4.2 + float(i) * 1.1) * 3.2
+		var reach := 9.0 + (4.0 if is_telegraph else 0.0)
+		var mid := Vector2(5.0 + reach * 0.5, base_y + sway * 0.6)
+		var tip := Vector2(5.0 + reach, base_y + sway)
+		var tendril_col := primary if i % 2 == 0 else secondary
+		draw_line(Vector2(4.0, base_y), mid, Color(tendril_col.r, tendril_col.g, tendril_col.b, 0.85), 2.0)
+		draw_line(mid, tip, Color(primary.r, primary.g, primary.b, 0.65), 1.4)
+		draw_circle(tip, 1.8, Color(eye_col.r, eye_col.g, eye_col.b, 0.85))
+
+	# Glowing central XENO-ORB eye.
+	var eye_r := clampf(float(_boss_visual_profile.get("eye_radius", 7.0)), 4.0, 10.0)
+	if is_telegraph:
+		eye_r += 1.6 * _boss_visual_progress
+	draw_circle(Vector2(-2.0, 0.0), eye_r + 3.0, Color(primary.r, primary.g, primary.b, glow_alpha))
+	draw_circle(Vector2(-2.0, 0.0), eye_r, Color(0.08, 0.03, 0.14, 0.95))
+	draw_arc(Vector2(-2.0, 0.0), eye_r, 0.0, TAU, 16, primary if not is_cooldown else secondary, 1.8)
+	var pupil_r := eye_r * (0.58 if is_telegraph or is_active else 0.42)
+	draw_circle(Vector2(-3.0, 0.0), pupil_r, eye_col if not is_cooldown else Color(0.55, 0.42, 0.72, 0.8))
+	if is_telegraph:
+		draw_arc(Vector2(-2.0, 0.0), eye_r + 5.0, 0.0, TAU * _boss_visual_progress, 20, eye_col, 2.0)
 

@@ -20,6 +20,7 @@ var _active: bool = false
 var _direction: Vector2 = Vector2.RIGHT
 var _current_speed: float = 0.0
 var _speed_multiplier: float = 1.0
+var _boss_zone_speed_multiplier: float = 1.0
 var _energy_ball_enabled: bool = false
 var _energy_hit_bonus: float = 0.0
 var _energy_color: Color = Color(0.85098, 0.27451, 0.937255, 1)
@@ -58,7 +59,7 @@ func get_base_speed() -> float:
 
 func get_effective_speed() -> float:
 	var cap := max_speed * maxf(_speed_multiplier, 1.0)
-	return minf(_current_speed * _speed_multiplier, cap)
+	return minf(_current_speed * _speed_multiplier * _boss_zone_speed_multiplier, cap)
 
 
 func get_current_speed() -> float:
@@ -67,6 +68,10 @@ func get_current_speed() -> float:
 
 func get_speed_multiplier() -> float:
 	return _speed_multiplier
+
+
+func get_boss_zone_speed_multiplier() -> float:
+	return _boss_zone_speed_multiplier
 
 
 func is_energy_ball_enabled() -> bool:
@@ -82,6 +87,16 @@ func set_speed_multiplier(mult: float) -> void:
 	_speed_multiplier = clampf(mult, 0.65, 1.45)
 	if _active:
 		velocity = _direction * get_effective_speed()
+
+
+func set_boss_zone_speed_multiplier(mult: float) -> void:
+	var clamped := clampf(mult, 0.45, 1.65)
+	if is_equal_approx(_boss_zone_speed_multiplier, clamped):
+		return
+	_boss_zone_speed_multiplier = clamped
+	if _active:
+		velocity = _direction * get_effective_speed()
+	queue_redraw()
 
 
 func set_energy_ball_state(enabled: bool, hit_bonus: float = 0.0, energy_col: Color = Color(0.85098, 0.27451, 0.937255, 1)) -> void:
@@ -102,6 +117,15 @@ func reset_power_up_modifiers() -> void:
 	queue_redraw()
 
 
+func reset_boss_modifiers() -> void:
+	if is_equal_approx(_boss_zone_speed_multiplier, 1.0):
+		return
+	_boss_zone_speed_multiplier = 1.0
+	if _active:
+		velocity = _direction * get_effective_speed()
+	queue_redraw()
+
+
 func _sync_ball_visual() -> void:
 	var visual := get_node_or_null("Visual") as ColorRect
 	if visual != null:
@@ -109,6 +133,8 @@ func _sync_ball_visual() -> void:
 
 
 func _draw() -> void:
+	if _boss_zone_speed_multiplier < 0.99:
+		draw_arc(Vector2.ZERO, ball_radius + 4.0, 0.0, TAU, 16, Color(0.24, 0.92, 0.45, 0.78), 1.5)
 	if _energy_ball_enabled:
 		draw_circle(Vector2.ZERO, ball_radius + 4.5, Color(_energy_color.r, _energy_color.g, _energy_color.b, 0.32))
 		draw_arc(Vector2.ZERO, ball_radius + 3.0, 0.0, TAU, 16, Color(0.98, 0.9, 1.0, 0.9), 1.4)

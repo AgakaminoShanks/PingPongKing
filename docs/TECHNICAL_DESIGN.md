@@ -89,3 +89,18 @@ Do not create placeholder folders or empty systems without a purpose.
 - `PowerUpManager` (`scripts/powerups/power_up_manager.gd`): Orchestrates symmetric mid-arena spawning (`center.x ± 46px`, clear of paddles and walls), active effect timers, opposing-effect cancellation, no-compounding refresh rules, 1-hit `energy_shield` goal deflection, non-destructive `PlayerPaddle`/`AIPaddle`/`Ball` multipliers, and full cleanup on pause/restart/match end.
 - **Mode Isolation & Boss Preservation**: Quick Match keeps `PowerUpManager` disabled (`{"enabled": false}`). Campaign levels opt in selectively via `CampaignLevelData.powerup_config`; World 1 Levels 1, 2, 4, and Level 10 (`THE XENO OVERLORD`) preserve their default power-up-free balance.
 
+### Stage 4F-1 — Boss Foundation Architecture + XENO-ORB Vertical Slice
+- **Core Resources & Catalog**:
+  - `BossAbilityData` (`scripts/boss/boss_ability_data.gd`): Data-driven ability config defining 4 shared categories (`BALL_MODIFIER`, `ZONE_TERRAIN`, `PADDLE_DEBUFF`, `ENVIRONMENTAL`), 5-stage timings (`telegraph_duration`, `cast_duration`, `active_duration`, `cooldown_duration`), overlap rules, counterplay rules, and future power-up interaction hooks (`NONE`, `DENIAL`, `CORRUPTION`, `WEAKNESS`).
+  - `BossData` (`scripts/boss/boss_data.gd`): Reusable boss entity definition covering `boss_id`, `display_name`, `subtitle`, `visual_profile`, score-driven `phases`, and `abilities`.
+  - `BossCatalog` (`scripts/boss/boss_catalog.gd`): Defines World 1 Level 10 boss `xeno_orb` (`XENO-ORB`, `THE XENO OVERLORD`) with 2 encounter phases and signature `ZONE_TERRAIN` ability `spore_cloud`.
+- **Execution & Zone Presentation**:
+  - `BossAbilityRuntime` (`scripts/boss/boss_ability_runtime.gd`): Deterministic 5-stage state machine (`IDLE -> TELEGRAPH -> CAST -> ACTIVE -> COOLDOWN -> IDLE`) with counter dispersal progress tracking.
+  - `BossZoneEffect` (`scripts/boss/boss_zone_effect.gd`): Pooled-particle Zone/Terrain renderer enforcing clear telegraph brackets/countdown prior to active hazard deployment and respecting `reduced_effects`.
+  - `BossManager` (`scripts/boss/boss_manager.gd`): Centralized encounter lifecycle coordinator owned under `Arena/BossManager` (`pong_match.tscn`), managing phase transitions, fair lane-rotating `Rect2` placement (`>= 44px` from paddles), real player-return counter dispersal, pause/restart/termination cleanup, and `PowerUpManager` weakness/denial/corruption query hooks.
+- **XENO-ORB Vertical Slice & Isolation**:
+  - `w1_l10` links `boss_id = "xeno_orb"` while keeping `target_score = 7`, `ai_max_speed = 256.0`, `ball_starting_speed = 256.0`, `BOSS DUEL` + optional win-by-2 bonus, and `powerup_config.enabled = false`.
+  - `AIPaddle` renders XENO-ORB's layered bio-aura, 6 animated tentacles, and pulsing eye without changing `CollisionShape2D` or AI paddle physics.
+  - Quick Match and non-boss levels disable `BossManager`, hide `%BossStatusLabel`, and leave `AIPaddle` in standard visual mode.
+
+

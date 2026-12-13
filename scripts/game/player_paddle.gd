@@ -13,6 +13,8 @@ var _input_enabled: bool = false
 var _connected_to_input: bool = false
 var _size_multiplier: float = 1.0
 var _speed_multiplier: float = 1.0
+var _boss_size_multiplier: float = 1.0
+var _boss_speed_multiplier: float = 1.0
 
 
 func _ready() -> void:
@@ -59,7 +61,7 @@ func get_side() -> int:
 
 
 func get_half_height() -> float:
-	return (paddle_size.y * _size_multiplier) * 0.5
+	return (paddle_size.y * _size_multiplier * _boss_size_multiplier) * 0.5
 
 
 func get_half_width() -> float:
@@ -84,6 +86,13 @@ func set_speed_multiplier(mult: float) -> void:
 	_speed_multiplier = clampf(mult, 0.5, 2.0)
 
 
+func set_boss_modifiers(size_mult: float = 1.0, speed_mult: float = 1.0) -> void:
+	_boss_size_multiplier = clampf(size_mult, 0.55, 1.8)
+	_boss_speed_multiplier = clampf(speed_mult, 0.4, 2.0)
+	_sync_paddle_scale()
+	clamp_to_arena()
+
+
 func reset_power_up_modifiers() -> void:
 	_size_multiplier = 1.0
 	_speed_multiplier = 1.0
@@ -91,7 +100,17 @@ func reset_power_up_modifiers() -> void:
 	clamp_to_arena()
 
 
+func reset_boss_modifiers() -> void:
+	if is_equal_approx(_boss_size_multiplier, 1.0) and is_equal_approx(_boss_speed_multiplier, 1.0):
+		return
+	_boss_size_multiplier = 1.0
+	_boss_speed_multiplier = 1.0
+	_sync_paddle_scale()
+	clamp_to_arena()
+
+
 func _sync_paddle_scale() -> void:
+	var total_size := _size_multiplier * _boss_size_multiplier
 	var half_h := get_half_height()
 	var visual := get_node_or_null("Visual") as ColorRect
 	if visual != null:
@@ -99,7 +118,7 @@ func _sync_paddle_scale() -> void:
 		visual.offset_bottom = half_h
 	var col_shape := get_node_or_null("CollisionShape2D") as CollisionShape2D
 	if col_shape != null:
-		col_shape.scale = Vector2(1.0, _size_multiplier)
+		col_shape.scale = Vector2(1.0, total_size)
 
 
 func clamp_to_arena() -> void:
@@ -112,7 +131,7 @@ func _physics_process(delta: float) -> void:
 	if not _input_enabled or _arena == null:
 		return
 	var clamped_target := _arena.clamp_paddle_y(_target_y, get_half_height())
-	global_position.y = move_toward(global_position.y, clamped_target, (follow_speed * _speed_multiplier) * delta)
+	global_position.y = move_toward(global_position.y, clamped_target, (follow_speed * _speed_multiplier * _boss_speed_multiplier) * delta)
 	clamp_to_arena()
 
 

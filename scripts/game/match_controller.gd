@@ -51,6 +51,7 @@ var _active_environment_id: String = WorldThemeCatalog.QUICK_MATCH_ENV_ID
 var _has_explicit_config: bool = false
 var _pending_opponent_config: Dictionary = {}
 var _pending_powerup_config: Dictionary = {"enabled": false}
+var _pending_boss_id: String = ""
 var _reduced_effects: bool = false
 var _match_result_emitted: bool = false
 var _active_objective_data: CampaignObjectiveData
@@ -75,6 +76,7 @@ var _left_goal: Area2D
 var _right_goal: Area2D
 var _theme_renderer: WorldThemeRenderer
 var _power_up_manager: PowerUpManager
+var _boss_manager: BossManager
 var _visual_nodes: Dictionary = {}
 
 
@@ -106,6 +108,7 @@ func configure_quick_match() -> void:
 	opponent_name = DEFAULT_OPPONENT_NAME
 	_pending_opponent_config = {}
 	_pending_powerup_config = {"enabled": false}
+	_pending_boss_id = ""
 	_has_explicit_config = true
 	if is_node_ready() and _arena != null and _player_paddle != null and _ai_paddle != null and _ball != null:
 		start_new_match()
@@ -134,6 +137,7 @@ func configure_campaign_level(world_data: CampaignWorldData, level_data: Campaig
 	opponent_name = level_data.get_opponent_name()
 	_pending_opponent_config = level_data.opponent_config.duplicate(true)
 	_pending_powerup_config = level_data.get_powerup_config()
+	_pending_boss_id = level_data.boss_id
 	_has_explicit_config = true
 	if is_node_ready() and _arena != null and _player_paddle != null and _ai_paddle != null and _ball != null:
 		start_new_match()
@@ -157,6 +161,10 @@ func get_theme_renderer() -> WorldThemeRenderer:
 
 func get_power_up_manager() -> PowerUpManager:
 	return _power_up_manager
+
+
+func get_boss_manager() -> BossManager:
+	return _boss_manager
 
 
 func get_active_boss_profile() -> Dictionary:
@@ -188,6 +196,10 @@ func set_reduced_effects(enabled: bool) -> void:
 		_theme_renderer.set_reduced_effects(enabled)
 	if _power_up_manager != null:
 		_power_up_manager.set_reduced_effects(enabled)
+	if _boss_manager != null:
+		_boss_manager.set_reduced_effects(enabled)
+	if _ai_paddle != null:
+		_ai_paddle.set_reduced_effects(enabled)
 
 
 func set_theme_animation_enabled(enabled: bool) -> void:
@@ -205,6 +217,7 @@ func get_campaign_context() -> Dictionary:
 		"environment_id": campaign_environment_id,
 		"theme_id": _active_theme_id,
 		"resolved_environment_id": _active_environment_id,
+		"boss_id": _pending_boss_id,
 		"objective_type": campaign_objective_type,
 		"objective_supported": _active_objective_data.is_supported() if _active_objective_data != null else true,
 		"objective_config": campaign_objective_config.duplicate(true),
@@ -221,7 +234,8 @@ func setup_dependencies(
 	hud: MatchHUD = null,
 	left_goal: Area2D = null,
 	right_goal: Area2D = null,
-	power_up_manager: PowerUpManager = null
+	power_up_manager: PowerUpManager = null,
+	boss_manager: BossManager = null
 ) -> void:
 	_disconnect_signals()
 	_arena = arena
@@ -233,6 +247,8 @@ func setup_dependencies(
 	_right_goal = right_goal
 	if power_up_manager != null:
 		_power_up_manager = power_up_manager
+	if boss_manager != null:
+		_boss_manager = boss_manager
 	_connect_signals()
 
 
@@ -260,22 +276,32 @@ func start_new_match() -> void:
 		var center := _arena.get_center()
 		if _player_paddle != null:
 			_player_paddle.reset_power_up_modifiers()
+			_player_paddle.reset_boss_modifiers()
 			_player_paddle.configure(_arena, Vector2(_arena.get_left_x() + paddle_margin_x, center.y))
 			_player_paddle.set_input_enabled(false)
 		if _ai_paddle != null:
 			_ai_paddle.reset_power_up_modifiers()
+			_ai_paddle.reset_boss_modifiers()
+			_ai_paddle.set_reduced_effects(_reduced_effects)
 			_ai_paddle.configure(_arena, Vector2(_arena.get_right_x() - paddle_margin_x, center.y))
 			_ai_paddle.set_active(false)
 		if _ball != null:
 			_ball.reset_power_up_modifiers()
+			_ball.reset_boss_modifiers()
 			_ball.configure(_arena)
 			_ball.set_active(false)
 
+	var boss_data: BossData = null
+	if match_mode == MatchMode.CAMPAIGN_MATCH and not _pending_boss_id.is_empty():
+		boss_data = BossCatalog.get_boss(_pending_boss_id)
+
 	var pu_cfg: Dictionary = _pending_powerup_config if match_mode == MatchMode.CAMPAIGN_MATCH else {"enabled": false}
 	if _power_up_manager != null:
+		_power_up_manager.set_boss_manager(_boss_manager if boss_data != null else null)
 		_power_up_manager.configure(_arena, _player_paddle, _ai_paddle, _ball, pu_cfg, _reduced_effects)
 
 	if _hud != null:
+		_hud.set_boss_encounter(boss_data)
 		_hud.set_opponent_name(opponent_name, target_score)
 		_hud.set_scores(player_score, ai_score)
 		_hud.set_paused_visible(false)
@@ -287,6 +313,11 @@ func start_new_match() -> void:
 			_hud.update_objective_status(_objective_evaluator.get_live_status(player_score, ai_score))
 		else:
 			_hud.set_objective_info("", "")
+
+	if _boss_manager != null:
+		_boss_manager.configure(boss_data, _arena, _player_paddle, _ai_paddle, _ball, _power_up_manager, _reduced_effects)
+	elif _ai_paddle != null:
+		_ai_paddle.set_boss_visual_profile({})
 
 	score_changed.emit(player_score, ai_score)
 	_enter_serve_state()
@@ -366,6 +397,8 @@ func pause_match() -> void:
 		_ai_paddle.set_active(false)
 	if _power_up_manager != null:
 		_power_up_manager.set_paused(true)
+	if _boss_manager != null:
+		_boss_manager.set_paused(true)
 	if _hud != null:
 		_hud.set_paused_visible(true)
 
@@ -377,6 +410,8 @@ func resume_match() -> void:
 		_hud.set_paused_visible(false)
 	if _power_up_manager != null:
 		_power_up_manager.set_paused(false)
+	if _boss_manager != null:
+		_boss_manager.set_paused(false)
 	_set_state(_state_before_pause)
 	if state == MatchState.PLAYING:
 		if _ball != null:
@@ -410,6 +445,8 @@ func score_point(player_scored: bool) -> void:
 	score_changed.emit(player_score, ai_score)
 	if _hud != null:
 		_hud.set_scores(player_score, ai_score)
+	if _boss_manager != null and _boss_manager.is_enabled():
+		_boss_manager.on_scores_updated(player_score, ai_score)
 
 	if match_mode == MatchMode.CAMPAIGN_MATCH and _objective_evaluator.is_configured():
 		var score_eval := _objective_evaluator.on_score_changed(player_score, ai_score)
@@ -459,10 +496,20 @@ func _finalize_match_end(player_won_match: bool) -> void:
 		}
 
 	var outcome_success := bool(_last_objective_report.get("level_cleared", player_won_match)) if match_mode == MatchMode.CAMPAIGN_MATCH else player_won_match
+	if _boss_manager != null:
+		_boss_manager.terminate_encounter(outcome_success)
+	else:
+		if _player_paddle != null:
+			_player_paddle.reset_boss_modifiers()
+		if _ai_paddle != null:
+			_ai_paddle.reset_boss_modifiers()
+		if _ball != null:
+			_ball.reset_boss_modifiers()
 	_set_state(MatchState.PLAYER_WON if outcome_success else MatchState.PLAYER_LOST)
 	if _hud != null:
 		_hud.hide_center_banner()
 		_hud.clear_powerups()
+		_hud.clear_boss_hud()
 		_hud.show_match_result(outcome_success, player_score, ai_score)
 		if match_mode == MatchMode.CAMPAIGN_MATCH:
 			_hud.set_campaign_result_details(_last_objective_report)
@@ -483,6 +530,8 @@ func step_match(delta: float) -> void:
 		MatchState.READY_SERVE:
 			if _power_up_manager != null:
 				_power_up_manager.step_powerups(delta, false)
+			if _boss_manager != null:
+				_boss_manager.step_boss(delta, false)
 			_state_timer -= delta
 			if _hud != null:
 				_hud.show_serve_countdown(maxf(_state_timer, 0.0), _next_serve_dir)
@@ -493,6 +542,8 @@ func step_match(delta: float) -> void:
 				_ai_paddle.update_ball_observation(_ball.global_position, _ball.velocity)
 			if _power_up_manager != null:
 				_power_up_manager.step_powerups(delta, true)
+			if _boss_manager != null:
+				_boss_manager.step_boss(delta, true)
 			if match_mode == MatchMode.CAMPAIGN_MATCH and _objective_evaluator.is_configured():
 				var step_res := _objective_evaluator.step(delta, true)
 				if _hud != null:
@@ -504,6 +555,8 @@ func step_match(delta: float) -> void:
 		MatchState.POINT_SCORED:
 			if _power_up_manager != null:
 				_power_up_manager.step_powerups(delta, false)
+			if _boss_manager != null:
+				_boss_manager.step_boss(delta, false)
 			_state_timer -= delta
 			if _state_timer <= 0.0:
 				_enter_serve_state()
@@ -587,6 +640,7 @@ func _bind_scene_nodes() -> void:
 	var right_goal := get_node_or_null("Arena/RightGoal") as Area2D
 	_theme_renderer = get_node_or_null("Arena/WorldThemeRenderer") as WorldThemeRenderer
 	_power_up_manager = get_node_or_null("Arena/PowerUpManager") as PowerUpManager
+	_boss_manager = get_node_or_null("Arena/BossManager") as BossManager
 	_visual_nodes = {
 		"outer_backdrop": get_node_or_null("Arena/OuterBackdrop") as ColorRect,
 		"playfield": get_node_or_null("Arena/PlayfieldFill") as ColorRect,
@@ -599,7 +653,7 @@ func _bind_scene_nodes() -> void:
 		"ai_paddle": get_node_or_null("AIPaddle/Visual") as ColorRect,
 		"ball": get_node_or_null("Ball/Visual") as ColorRect,
 	}
-	setup_dependencies(arena, player_paddle, ai_paddle, ball, hud, left_goal, right_goal, _power_up_manager)
+	setup_dependencies(arena, player_paddle, ai_paddle, ball, hud, left_goal, right_goal, _power_up_manager, _boss_manager)
 
 
 func _connect_signals() -> void:
@@ -607,6 +661,8 @@ func _connect_signals() -> void:
 		_left_goal.body_entered.connect(_on_left_goal_body_entered)
 	if _right_goal != null and not _right_goal.body_entered.is_connected(_on_right_goal_body_entered):
 		_right_goal.body_entered.connect(_on_right_goal_body_entered)
+	if _ball != null and not _ball.paddle_bounced.is_connected(_on_ball_paddle_bounced):
+		_ball.paddle_bounced.connect(_on_ball_paddle_bounced)
 	if _hud != null:
 		if not _hud.pause_pressed.is_connected(pause_match):
 			_hud.pause_pressed.connect(pause_match)
@@ -625,6 +681,15 @@ func _connect_signals() -> void:
 			_power_up_manager.active_effects_changed.connect(_on_active_powerups_changed)
 		if not _power_up_manager.shield_deflected.is_connected(_on_shield_deflected):
 			_power_up_manager.shield_deflected.connect(_on_shield_deflected)
+	if _boss_manager != null:
+		if not _boss_manager.boss_phase_changed.is_connected(_on_boss_phase_changed):
+			_boss_manager.boss_phase_changed.connect(_on_boss_phase_changed)
+		if not _boss_manager.ability_state_changed.is_connected(_on_boss_ability_state_changed):
+			_boss_manager.ability_state_changed.connect(_on_boss_ability_state_changed)
+		if not _boss_manager.ability_telegraphed.is_connected(_on_boss_ability_telegraphed):
+			_boss_manager.ability_telegraphed.connect(_on_boss_ability_telegraphed)
+		if not _boss_manager.ability_countered.is_connected(_on_boss_ability_countered):
+			_boss_manager.ability_countered.connect(_on_boss_ability_countered)
 
 
 func _disconnect_signals() -> void:
@@ -632,6 +697,8 @@ func _disconnect_signals() -> void:
 		_left_goal.body_entered.disconnect(_on_left_goal_body_entered)
 	if _right_goal != null and _right_goal.body_entered.is_connected(_on_right_goal_body_entered):
 		_right_goal.body_entered.disconnect(_on_right_goal_body_entered)
+	if _ball != null and _ball.paddle_bounced.is_connected(_on_ball_paddle_bounced):
+		_ball.paddle_bounced.disconnect(_on_ball_paddle_bounced)
 	if _hud != null:
 		if _hud.pause_pressed.is_connected(pause_match):
 			_hud.pause_pressed.disconnect(pause_match)
@@ -650,6 +717,15 @@ func _disconnect_signals() -> void:
 			_power_up_manager.active_effects_changed.disconnect(_on_active_powerups_changed)
 		if _power_up_manager.shield_deflected.is_connected(_on_shield_deflected):
 			_power_up_manager.shield_deflected.disconnect(_on_shield_deflected)
+	if _boss_manager != null:
+		if _boss_manager.boss_phase_changed.is_connected(_on_boss_phase_changed):
+			_boss_manager.boss_phase_changed.disconnect(_on_boss_phase_changed)
+		if _boss_manager.ability_state_changed.is_connected(_on_boss_ability_state_changed):
+			_boss_manager.ability_state_changed.disconnect(_on_boss_ability_state_changed)
+		if _boss_manager.ability_telegraphed.is_connected(_on_boss_ability_telegraphed):
+			_boss_manager.ability_telegraphed.disconnect(_on_boss_ability_telegraphed)
+		if _boss_manager.ability_countered.is_connected(_on_boss_ability_countered):
+			_boss_manager.ability_countered.disconnect(_on_boss_ability_countered)
 
 
 func _on_left_goal_body_entered(body: Node2D) -> void:
@@ -664,6 +740,11 @@ func _on_right_goal_body_entered(body: Node2D) -> void:
 		if _power_up_manager != null and state == MatchState.PLAYING and _power_up_manager.try_shield_deflect_at_goal(1):
 			return
 		score_point(true)
+
+
+func _on_ball_paddle_bounced(paddle_side: int) -> void:
+	if _boss_manager != null and state == MatchState.PLAYING:
+		_boss_manager.on_paddle_bounced(paddle_side)
 
 
 func _on_power_up_collected(data: PowerUpData, collector_side: int) -> void:
@@ -685,6 +766,26 @@ func _on_active_powerups_changed(effects_summary: Array) -> void:
 func _on_shield_deflected(_defending_side: int) -> void:
 	if _hud != null:
 		_hud.show_powerup_banner("SHIELD BLOCKED!", Color(0.203922, 0.827451, 0.6, 1))
+
+
+func _on_boss_phase_changed(phase_number: int, phase_name: String) -> void:
+	if _hud != null and state == MatchState.PLAYING:
+		_hud.show_boss_banner("PHASE %d · %s" % [phase_number, phase_name], Color(0.66, 0.28, 0.96, 1))
+
+
+func _on_boss_ability_state_changed(_ability_id: String, _new_state: int, status_info: Dictionary) -> void:
+	if _hud != null:
+		_hud.update_boss_status(status_info)
+
+
+func _on_boss_ability_telegraphed(ability_data: BossAbilityData, _target_pos: Vector2) -> void:
+	if _hud != null and ability_data != null:
+		_hud.show_boss_banner("! %s INCOMING !" % ability_data.display_name, Color(0.984314, 0.74902, 0.141176, 1))
+
+
+func _on_boss_ability_countered(ability_data: BossAbilityData) -> void:
+	if _hud != null and ability_data != null:
+		_hud.show_boss_banner("%s DISPERSED!" % ability_data.display_name, Color(0.133, 0.827, 0.933, 1))
 
 
 func _on_menu_pressed() -> void:

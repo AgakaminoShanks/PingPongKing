@@ -32,6 +32,7 @@ enum ObjectiveType {
 @export var objective_data: CampaignObjectiveData
 @export var opponent_config: Dictionary = {}
 @export var powerup_config: Dictionary = {}
+@export var boss_id: String = ""
 @export var required_level_ids: Array[String] = []
 @export var is_placeholder: bool = false
 
@@ -105,6 +106,16 @@ func is_powerups_enabled() -> bool:
 	return bool(powerup_config.get("enabled", false))
 
 
+func has_boss() -> bool:
+	return not boss_id.is_empty()
+
+
+func get_boss_data() -> BossData:
+	if boss_id.is_empty():
+		return null
+	return BossCatalog.get_boss(boss_id)
+
+
 func get_gameplay_config() -> Dictionary:
 	var obj := get_objective_data()
 	return {
@@ -113,6 +124,7 @@ func get_gameplay_config() -> Dictionary:
 		"environment_id": environment_id,
 		"target_score": maxi(target_score, 1),
 		"opponent_name": get_opponent_name(),
+		"boss_id": boss_id,
 		"ai_max_speed": float(opponent_config.get("ai_max_speed", 200.0)),
 		"ai_reaction_smoothing": float(opponent_config.get("ai_reaction_smoothing", 9.0)),
 		"ai_dead_zone": float(opponent_config.get("ai_dead_zone", 10.0)),

@@ -300,6 +300,7 @@ const WORLD_1_SPECS: Array[Dictionary] = [
 	{
 		"name": "Alien Throne / Ship Core",
 		"opponent": "THE XENO OVERLORD",
+		"boss_id": "xeno_orb",
 		"environment_id": "w1_alien_throne",
 		"difficulty": 6,
 		"target_score": 7,
@@ -407,6 +408,7 @@ static func _build_level(
 		level.objective_data = CampaignObjectiveData.from_dict(obj_dict, level.target_score)
 		level.objective_config = obj_dict
 		level.powerup_config = (w1_spec.get("powerup_config", {"enabled": false}) as Dictionary).duplicate(true)
+		level.boss_id = str(w1_spec.get("boss_id", ""))
 	else:
 		var global_step: int = (world_order - 1) * LEVELS_PER_WORLD + level_number
 		level.difficulty = clampi(world_order + int((level_number - 1) / 3), 1, 10)

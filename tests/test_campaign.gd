@@ -27,11 +27,12 @@ func _run_all_tests() -> void:
 		and _test_stage_4b_themes_and_world_1()
 		and _test_stage_4d_objectives_and_ai()
 		and _test_stage_4e_powerup_campaign_isolation()
+		and _test_stage_4f1_boss_compatibility()
 		and _test_end_to_end_navigation_and_match_lifecycle()
 	)
 	_cleanup_save_files()
 	if passed:
-		print("All Stage 4A, 4B, 4C, 4D & 4E campaign tests passed.")
+		print("All Stage 4A, 4B, 4C, 4D, 4E & 4F-1 campaign tests passed.")
 	quit(0 if passed else 1)
 
 
@@ -1105,4 +1106,48 @@ func _test_stage_4e_powerup_campaign_isolation() -> bool:
 	root.remove_child(match_node)
 	match_node.free()
 	return true
+
+
+func _test_stage_4f1_boss_compatibility() -> bool:
+	_cleanup_save_files()
+	var manager := CampaignManager.new(TEST_STAGE4D_SAVE_PATH)
+	var world_1 := manager.get_world("world_01")
+	var l1 := manager.get_level("w1_l01")
+	var l10 := manager.get_level("w1_l10")
+	if world_1 == null or l1 == null or l10 == null:
+		return false
+	if l1.has_boss() or not l10.has_boss() or l10.boss_id != "xeno_orb":
+		push_error("Expected only w1_l10 to carry boss_id == 'xeno_orb' in World 1.")
+		return false
+
+	var match_packed := load(PONG_MATCH_SCENE_PATH) as PackedScene
+	var match_node := match_packed.instantiate() as MatchController
+	root.add_child(match_node)
+
+	match_node.configure_quick_match()
+	var boss_mgr := match_node.get_boss_manager()
+	if boss_mgr == null or boss_mgr.is_enabled():
+		push_error("Quick Match must keep BossManager disabled.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	match_node.configure_campaign_level(world_1, l10)
+	if not boss_mgr.is_enabled() or boss_mgr.get_boss_data() == null or boss_mgr.get_boss_data().boss_id != "xeno_orb":
+		push_error("Expected w1_l10 to enable BossManager with XENO-ORB.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	match_node.configure_quick_match()
+	if boss_mgr.is_enabled():
+		push_error("Switching from XENO-ORB back to Quick Match must disable BossManager.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	root.remove_child(match_node)
+	match_node.free()
+	return true
+
 

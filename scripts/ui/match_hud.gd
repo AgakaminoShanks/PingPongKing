@@ -15,6 +15,7 @@ signal menu_pressed
 @onready var _objective_hud_label: Label = %ObjectiveHudLabel
 @onready var _powerup_toast_label: Label = %PowerUpToastLabel
 @onready var _powerup_hud_label: Label = %PowerUpHudLabel
+@onready var _boss_status_label: Label = %BossStatusLabel
 @onready var _center_banner: Label = %CenterBanner
 @onready var _pause_button: Button = %PauseButton
 @onready var _pause_overlay: Control = %PauseOverlay
@@ -32,6 +33,7 @@ signal menu_pressed
 var _context_prefix: String = ""
 var _boss_intro_banner: String = ""
 var _boss_victory_banner: String = ""
+var _boss_display_name: String = ""
 var _objective_title: String = ""
 var _objective_desc: String = ""
 var _powerups_enabled: bool = false
@@ -44,6 +46,7 @@ func _ready() -> void:
 	hide_match_result()
 	hide_center_banner()
 	clear_powerups()
+	clear_boss_hud()
 	if _objective_hud_label != null:
 		_objective_hud_label.visible = false
 	if _result_objective_label != null:
@@ -161,7 +164,9 @@ func update_active_powerups(effects_summary: Array) -> void:
 
 
 func show_powerup_banner(message: String, color: Color = Color(0.219608, 0.741176, 0.972549, 1)) -> void:
-	if _powerup_toast_label == null or not _powerups_enabled:
+	if _powerup_toast_label == null:
+		return
+	if not _powerups_enabled and _boss_display_name.is_empty():
 		return
 	var trimmed := message.strip_edges()
 	if trimmed.is_empty():
@@ -182,9 +187,79 @@ func clear_powerups() -> void:
 		_powerup_toast_label.text = ""
 
 
+func set_boss_encounter(boss_data: BossData) -> void:
+	if boss_data == null:
+		clear_boss_hud()
+		return
+	_boss_display_name = boss_data.display_name
+	if _opponent_label != null and not _boss_display_name.is_empty():
+		_opponent_label.text = "BOSS · %s" % _boss_display_name
+	if _boss_status_label != null:
+		_boss_status_label.text = "%s · READY" % _boss_display_name
+		_boss_status_label.add_theme_color_override("font_color", Color(0.24, 0.92, 0.45, 1))
+		_boss_status_label.visible = true
+
+
+func update_boss_status(status: Dictionary) -> void:
+	if _boss_status_label == null:
+		return
+	if status.is_empty():
+		_boss_status_label.visible = false
+		_boss_status_label.text = ""
+		return
+
+	var b_name := str(status.get("boss_name", _boss_display_name))
+	var phase_num := int(status.get("phase_number", 1))
+	var ab_name := str(status.get("display_name", ""))
+	var st_name := str(status.get("state_name", "IDLE"))
+	var rem := float(status.get("remaining_seconds", 0.0))
+	var hint := str(status.get("counter_hint", ""))
+	var c_prog := int(status.get("counter_progress", 0))
+	var c_tgt := int(status.get("counter_target", 0))
+
+	match st_name:
+		"TELEGRAPH":
+			_boss_status_label.text = "WARNING: %s (%.1fs) · %s" % [ab_name, rem, hint]
+			_boss_status_label.add_theme_color_override("font_color", Color(0.984314, 0.74902, 0.141176, 1))
+		"CAST", "ACTIVE":
+			var counter_tag := " [%d/%d]" % [c_prog, c_tgt] if c_tgt > 0 else ""
+			_boss_status_label.text = "%s ACTIVE %.1fs%s · %s" % [ab_name, rem, counter_tag, hint]
+			_boss_status_label.add_theme_color_override("font_color", Color(0.24, 0.92, 0.45, 1))
+		"COOLDOWN":
+			_boss_status_label.text = "%s RECOVERING · CD %.1fs" % [b_name, rem]
+			_boss_status_label.add_theme_color_override("font_color", Color(0.66, 0.45, 0.96, 1))
+		_:
+			var wait_s := float(status.get("idle_wait_seconds", 0.0))
+			_boss_status_label.text = "%s · P%d · NEXT %.1fs" % [b_name, phase_num, wait_s]
+			_boss_status_label.add_theme_color_override("font_color", Color(0.219608, 0.741176, 0.972549, 1))
+	_boss_status_label.visible = true
+
+
+func show_boss_banner(message: String, color: Color = Color(0.24, 0.92, 0.45, 1)) -> void:
+	if _powerup_toast_label == null:
+		return
+	var trimmed := message.strip_edges()
+	if trimmed.is_empty():
+		return
+	_powerup_toast_label.text = trimmed
+	_powerup_toast_label.add_theme_color_override("font_color", color)
+	_powerup_toast_label.visible = true
+	_powerup_toast_timer = 1.4
+
+
+func clear_boss_hud() -> void:
+	_boss_display_name = ""
+	if _boss_status_label != null:
+		_boss_status_label.visible = false
+		_boss_status_label.text = ""
+
+
 func set_opponent_name(opponent_name: String, target_score: int) -> void:
 	if _opponent_label != null:
-		_opponent_label.text = "VS %s" % opponent_name
+		if not _boss_display_name.is_empty():
+			_opponent_label.text = "BOSS · %s" % _boss_display_name
+		else:
+			_opponent_label.text = "VS %s" % opponent_name
 	if _target_label != null:
 		if _context_prefix.is_empty():
 			_target_label.text = "FIRST TO %d" % target_score
