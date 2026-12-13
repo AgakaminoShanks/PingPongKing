@@ -205,10 +205,13 @@ func on_paddle_bounced(paddle_side: int) -> void:
 
 ## Extension points for Stage 4F-2+ Power-Up Denial, Corruption, and Weakness hooks.
 func query_powerup_interaction_rules() -> Dictionary:
+	var denied_ids: Array = []
+	var corrupted_map: Dictionary = {}
+	var weakness_ids: Array = []
 	var rules := {
-		"denied_ids": [],
-		"corrupted_map": {},
-		"weakness_ids": [],
+		"denied_ids": denied_ids,
+		"corrupted_map": corrupted_map,
+		"weakness_ids": weakness_ids,
 	}
 	if not is_enabled():
 		return rules
@@ -216,14 +219,14 @@ func query_powerup_interaction_rules() -> Dictionary:
 		if rt.data == null or not rt.is_busy():
 			continue
 		for d_id in rt.data.get_denied_powerup_ids():
-			if not (rules["denied_ids"] as Array).has(d_id):
-				(rules["denied_ids"] as Array).append(d_id)
+			if not denied_ids.has(d_id):
+				denied_ids.append(d_id)
 		var cmap := rt.data.get_corrupted_powerup_map()
 		for k in cmap.keys():
-			(rules["corrupted_map"] as Dictionary)[k] = cmap[k]
+			corrupted_map[k] = cmap[k]
 		for w_id in rt.data.get_weakness_powerup_ids():
-			if not (rules["weakness_ids"] as Array).has(w_id):
-				(rules["weakness_ids"] as Array).append(w_id)
+			if not weakness_ids.has(w_id):
+				weakness_ids.append(w_id)
 	return rules
 
 

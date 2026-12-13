@@ -23,7 +23,7 @@ var _arena: Arena
 var _player_paddle: PlayerPaddle
 var _ai_paddle: AIPaddle
 var _ball: Ball
-var _boss_manager: BossManager
+var _boss_manager: Node = null
 
 var _enabled: bool = false
 var _paused: bool = false
@@ -93,13 +93,15 @@ func set_paused(paused: bool) -> void:
 	_paused = paused
 
 
-func set_boss_manager(boss_manager: BossManager) -> void:
+func set_boss_manager(boss_manager: Node) -> void:
 	_boss_manager = boss_manager
 
 
 func get_boss_interaction_rules() -> Dictionary:
-	if _boss_manager != null:
-		return _boss_manager.query_powerup_interaction_rules()
+	if _boss_manager != null and is_instance_valid(_boss_manager) and _boss_manager.has_method("query_powerup_interaction_rules"):
+		var rules: Variant = _boss_manager.call("query_powerup_interaction_rules")
+		if rules is Dictionary:
+			return rules as Dictionary
 	return {"denied_ids": [], "corrupted_map": {}, "weakness_ids": []}
 
 
@@ -292,8 +294,8 @@ func _on_pickup_collected(pickup: PowerUpPickup, collector_side: int) -> void:
 	if data == null:
 		return
 	activate_power_up(data.power_up_id, collector_side)
-	if _boss_manager != null and collector_side < 0:
-		_boss_manager.evaluate_powerup_weakness(data)
+	if _boss_manager != null and is_instance_valid(_boss_manager) and collector_side < 0 and _boss_manager.has_method("evaluate_powerup_weakness"):
+		_boss_manager.call("evaluate_powerup_weakness", data)
 	power_up_collected.emit(data, collector_side)
 
 

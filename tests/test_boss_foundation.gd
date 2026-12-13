@@ -115,9 +115,9 @@ func _test_five_stage_ability_lifecycle_and_telegraph_precedence() -> bool:
 		_free_match(match_node)
 		return false
 
-	var observed_states: Array[int] = []
+	var observed_states := []
 	boss_mgr.ability_state_changed.connect(func(_id: String, new_state: int, _info: Dictionary) -> void:
-		if observed_states.is_empty() or observed_states[observed_states.size() - 1] != new_state:
+		if observed_states.is_empty() or int(observed_states[observed_states.size() - 1]) != new_state:
 			observed_states.append(new_state)
 	)
 
@@ -208,7 +208,9 @@ func _test_cooldown_and_overlap_enforcement() -> bool:
 		_free_match(match_node)
 		return false
 
-	boss_mgr.step_boss(rt.data.telegraph_duration + rt.data.cast_duration + rt.data.active_duration + 0.1, true)
+	boss_mgr.step_boss(rt.data.telegraph_duration + 0.05, true)
+	boss_mgr.step_boss(rt.data.cast_duration + 0.05, true)
+	boss_mgr.step_boss(rt.data.active_duration + 0.05, true)
 	if rt.state != BossAbilityRuntime.AbilityState.COOLDOWN:
 		push_error("Expected COOLDOWN before cooldown check.")
 		_free_match(match_node)
@@ -255,7 +257,8 @@ func _test_spore_cloud_bounds_slowdown_and_counter_dispersal() -> bool:
 		return false
 
 	# Advance into ACTIVE phase and place ball inside cloud -> 0.72x slowdown must apply.
-	boss_mgr.step_boss(rt.data.telegraph_duration + rt.data.cast_duration + 0.02, true)
+	boss_mgr.step_boss(rt.data.telegraph_duration + 0.02, true)
+	boss_mgr.step_boss(rt.data.cast_duration + 0.02, true)
 	ball.global_position = zrect.get_center()
 	boss_mgr.step_boss(0.02, true)
 	if not is_equal_approx(ball.get_boss_zone_speed_multiplier(), 0.72):
@@ -308,7 +311,8 @@ func _test_boss_cleanup_on_restart_and_match_completion() -> bool:
 	var ball := match_node.get_node_or_null("Ball") as Ball
 	var rt := boss_mgr.get_ability_runtime("spore_cloud")
 	boss_mgr.trigger_ability_by_id("spore_cloud")
-	boss_mgr.step_boss(rt.data.telegraph_duration + rt.data.cast_duration + 0.05, true)
+	boss_mgr.step_boss(rt.data.telegraph_duration + 0.02, true)
+	boss_mgr.step_boss(rt.data.cast_duration + 0.02, true)
 	ball.global_position = rt.target_rect.get_center()
 	boss_mgr.step_boss(0.02, true)
 
@@ -327,20 +331,21 @@ func _test_boss_cleanup_on_restart_and_match_completion() -> bool:
 	# 2. Match completion cleanup + post-termination execution lock check
 	_advance_to_playing(match_node)
 	boss_mgr.trigger_ability_by_id("spore_cloud")
-	boss_mgr.step_boss(rt.data.telegraph_duration + rt.data.cast_duration + 0.05, true)
+	boss_mgr.step_boss(rt.data.telegraph_duration + 0.02, true)
+	boss_mgr.step_boss(rt.data.cast_duration + 0.02, true)
 	ball.global_position = rt.target_rect.get_center()
 	boss_mgr.step_boss(0.02, true)
 
-	var defeated_emitted := false
+	var defeated_events := []
 	boss_mgr.boss_defeated.connect(func(_b: BossData) -> void:
-		defeated_emitted = true
+		defeated_events.append(true)
 	)
 
 	for _i in range(7):
 		_advance_to_playing(match_node)
 		match_node.score_point(true)
 
-	if not boss_mgr.is_terminated() or not defeated_emitted:
+	if not boss_mgr.is_terminated() or defeated_events.is_empty():
 		push_error("Expected BossManager.terminate_encounter(true) and boss_defeated signal on winning Level 10.")
 		_free_match(match_node)
 		return false
@@ -501,7 +506,8 @@ func _test_powerup_interaction_extension_points() -> bool:
 	var rt := boss_mgr.get_ability_runtime("spore_cloud")
 
 	boss_mgr.trigger_ability_by_id("spore_cloud")
-	boss_mgr.step_boss(rt.data.telegraph_duration + rt.data.cast_duration + 0.05, true)
+	boss_mgr.step_boss(rt.data.telegraph_duration + 0.02, true)
+	boss_mgr.step_boss(rt.data.cast_duration + 0.02, true)
 
 	var rules := pu_mgr.get_boss_interaction_rules()
 	var weaknesses: Array = rules.get("weakness_ids", [])
