@@ -185,6 +185,19 @@ func _test_five_stage_ability_lifecycle_and_telegraph_precedence() -> bool:
 			_free_match(match_node)
 			return false
 
+	# Idle wait must not have been consumed during TELEGRAPH/CAST/ACTIVE/COOLDOWN.
+	boss_mgr.step_boss(0.5, true)
+	if rt.state != BossAbilityRuntime.AbilityState.IDLE:
+		push_error("Next ability triggered prematurely before idle-wait delay elapsed.")
+		_free_match(match_node)
+		return false
+
+	boss_mgr.step_boss(1.1, true)
+	if rt.state != BossAbilityRuntime.AbilityState.TELEGRAPH:
+		push_error("Expected next ability to enter TELEGRAPH after idle-wait delay elapsed.")
+		_free_match(match_node)
+		return false
+
 	_free_match(match_node)
 	return true
 
@@ -217,6 +230,13 @@ func _test_cooldown_and_overlap_enforcement() -> bool:
 		return false
 	if boss_mgr.trigger_ability_by_id("spore_cloud"):
 		push_error("Cooldown enforcement failed: triggered ability while in COOLDOWN.")
+		_free_match(match_node)
+		return false
+
+	# Even with a large cooldown-expiry delta, finishing COOLDOWN must stay IDLE on that update.
+	boss_mgr.step_boss(rt.data.cooldown_duration + 5.0, true)
+	if rt.state != BossAbilityRuntime.AbilityState.IDLE:
+		push_error("Large cooldown-expiry delta must leave ability in IDLE for that update.")
 		_free_match(match_node)
 		return false
 

@@ -256,7 +256,12 @@ func step_boss(delta: float, is_active_play: bool) -> void:
 		_restore_transient_actor_modifiers()
 		return
 
-	var any_busy := false
+	var any_non_idle_before := false
+	for rt in _runtimes:
+		if not rt.is_idle():
+			any_non_idle_before = true
+			break
+
 	for rt in _runtimes:
 		if rt.is_idle():
 			continue
@@ -270,12 +275,10 @@ func step_boss(delta: float, is_active_play: bool) -> void:
 		if bool(tr["finished_cooldown"]):
 			_emit_status(rt)
 
-		if rt.is_busy():
-			any_busy = true
 		_sync_zone_progress(rt)
 		_emit_status(rt)
 
-	if not any_busy:
+	if not any_non_idle_before:
 		_idle_wait_timer -= delta
 		if _idle_wait_timer <= 0.0:
 			if not _try_trigger_next_ability():
