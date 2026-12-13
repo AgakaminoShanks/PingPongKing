@@ -222,12 +222,20 @@ func update_boss_status(status: Dictionary) -> void:
 			_boss_status_label.text = "WARNING: %s (%.1fs) · %s" % [ab_name, rem, hint]
 			_boss_status_label.add_theme_color_override("font_color", Color(0.984314, 0.74902, 0.141176, 1))
 		"CAST", "ACTIVE":
-			var counter_tag := " [%d/%d]" % [c_prog, c_tgt] if c_tgt > 0 else ""
-			_boss_status_label.text = "%s ACTIVE %.1fs%s · %s" % [ab_name, rem, counter_tag, hint]
-			_boss_status_label.add_theme_color_override("font_color", Color(0.24, 0.92, 0.45, 1))
+			if bool(status.get("modifier_buff_active", false)):
+				_boss_status_label.text = "%s CHARGED %.1fs · 2x BALL SPEED" % [ab_name, rem]
+				_boss_status_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.16, 1))
+			else:
+				var counter_tag := " [%d/%d]" % [c_prog, c_tgt] if c_tgt > 0 else ""
+				_boss_status_label.text = "%s ACTIVE %.1fs%s · %s" % [ab_name, rem, counter_tag, hint]
+				_boss_status_label.add_theme_color_override("font_color", Color(0.24, 0.92, 0.45, 1))
 		"COOLDOWN":
-			_boss_status_label.text = "%s RECOVERING · CD %.1fs" % [b_name, rem]
-			_boss_status_label.add_theme_color_override("font_color", Color(0.66, 0.45, 0.96, 1))
+			if bool(status.get("was_countered", false)) and int(status.get("category", -1)) == BossAbilityData.AbilityCategory.BALL_MODIFIER:
+				_boss_status_label.text = "%s DISCHARGED · CD %.1fs" % [ab_name, rem]
+				_boss_status_label.add_theme_color_override("font_color", Color(0.18, 0.92, 1.0, 1))
+			else:
+				_boss_status_label.text = "%s RECOVERING · CD %.1fs" % [b_name, rem]
+				_boss_status_label.add_theme_color_override("font_color", Color(0.66, 0.45, 0.96, 1))
 		_:
 			var wait_s := float(status.get("idle_wait_seconds", 0.0))
 			_boss_status_label.text = "%s · P%d · NEXT %.1fs" % [b_name, phase_num, wait_s]

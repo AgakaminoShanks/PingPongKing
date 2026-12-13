@@ -5,6 +5,7 @@ extends RefCounted
 ## using the shared BossData / BossAbilityData resource schema.
 
 const XENO_ORB_ID: String = "xeno_orb"
+const VOLTBERUS_ID: String = "voltberus"
 
 
 static func _get_definitions() -> Dictionary:
@@ -84,6 +85,79 @@ static func _get_definitions() -> Dictionary:
 			"encounter_config": {
 				"target_score": 7,
 				"preserves_bonus_win_by_two": true,
+			},
+		},
+		VOLTBERUS_ID: {
+			"boss_id": VOLTBERUS_ID,
+			"display_name": "VOLTBERUS",
+			"subtitle": "THREE-HEADED ELECTRIC GUARDIAN",
+			"world_id": "world_02",
+			"level_id": "w2_l10",
+			"initial_ability_delay": 2.5,
+			"visual_profile": {
+				"style": "voltberus",
+				"primary_color": Color(1.0, 0.88, 0.16, 1.0),
+				"secondary_color": Color(0.18, 0.92, 1.0, 1.0),
+				"steel_color": Color(0.16, 0.21, 0.28, 1.0),
+				"spark_color": Color(0.96, 0.99, 1.0, 1.0),
+				"telegraph_color": Color(1.0, 0.88, 0.16, 1.0),
+			},
+			"phases": [
+				{
+					"phase_number": 1,
+					"phase_name": "HIGH VOLTAGE",
+					"min_max_score": 0,
+					"cooldown_scale": 1.0,
+					"telegraph_scale": 1.0,
+					"duration_scale": 1.0,
+				},
+			],
+			"abilities": [
+				{
+					"ability_id": "electric_rail",
+					"display_name": "ELECTRIC RAIL",
+					"description": "Projects a three-prong high-voltage rail across the arena that doubles ball speed on contact.",
+					"category": BossAbilityData.AbilityCategory.BALL_MODIFIER,
+					"telegraph_duration": 0.7,
+					"cast_duration": 0.12,
+					"active_duration": 5.0,
+					"cooldown_duration": 10.0,
+					"min_phase": 1,
+					"weight": 1.0,
+					"allow_overlap_categories": [],
+					"effect_params": {
+						"modifier_type": "electric_rail",
+						"activation_mode": "crossing_gate",
+						"placement_mode": BossAbilityData.ZonePlacementMode.CUSTOM_REL,
+						"rel_x": 0.60,
+						"rel_x_options": [0.60, 0.42, 0.68],
+						"rail_width": 10.0,
+						"height_ratio": 1.0,
+						"ball_speed_multiplier": 2.0,
+						"effect_duration": 3.5,
+						"consume_on_cross": true,
+						"primary_color": Color(1.0, 0.88, 0.16, 1.0),
+						"secondary_color": Color(0.18, 0.92, 1.0, 1.0),
+						"steel_color": Color(0.16, 0.21, 0.28, 1.0),
+						"spark_color": Color(0.96, 0.99, 1.0, 1.0),
+						"label": "ELECTRIC RAIL · 2x",
+					},
+					"counter_hint": "FLAT GROUNDED RETURN DISCHARGES RAIL",
+					"counter_type": "grounded_return",
+					"counter_params": {
+						"max_grounded_angle_deg": 12.0,
+						"counter_banner_verb": "DISCHARGED",
+					},
+					"powerup_interactions": {
+						"weakness_powerup_ids": [],
+						"denial_powerup_ids": [],
+						"corruption_map": {},
+					},
+				},
+			],
+			"encounter_config": {
+				"target_score": 7,
+				"deferred_until_stage": "4F-6",
 			},
 		},
 	}

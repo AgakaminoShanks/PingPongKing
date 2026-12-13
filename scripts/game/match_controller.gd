@@ -200,6 +200,8 @@ func set_reduced_effects(enabled: bool) -> void:
 		_boss_manager.set_reduced_effects(enabled)
 	if _ai_paddle != null:
 		_ai_paddle.set_reduced_effects(enabled)
+	if _ball != null:
+		_ball.set_reduced_effects(enabled)
 
 
 func set_theme_animation_enabled(enabled: bool) -> void:
@@ -785,7 +787,8 @@ func _on_boss_ability_telegraphed(ability_data: BossAbilityData, _target_pos: Ve
 
 func _on_boss_ability_countered(ability_data: BossAbilityData) -> void:
 	if _hud != null and ability_data != null:
-		_hud.show_boss_banner("%s DISPERSED!" % ability_data.display_name, Color(0.133, 0.827, 0.933, 1))
+		var verb := str(ability_data.counter_params.get("counter_banner_verb", "DISPERSED"))
+		_hud.show_boss_banner("%s %s!" % [ability_data.display_name, verb], Color(0.133, 0.827, 0.933, 1))
 
 
 func _on_menu_pressed() -> void:

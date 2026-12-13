@@ -21,6 +21,7 @@ var target_rect: Rect2 = Rect2()
 var counter_progress: int = 0
 var counter_target: int = 0
 var was_countered: bool = false
+var modifier_buff_active: bool = false
 
 var _telegraph_scale: float = 1.0
 var _duration_scale: float = 1.0
@@ -41,6 +42,7 @@ func reset() -> void:
 	counter_progress = 0
 	counter_target = _resolve_counter_target()
 	was_countered = false
+	modifier_buff_active = false
 
 
 func is_idle() -> bool:
@@ -67,6 +69,7 @@ func begin_telegraph(pos: Vector2, rect: Rect2, phase_cfg: Dictionary = {}) -> b
 	counter_progress = 0
 	counter_target = _resolve_counter_target()
 	was_countered = false
+	modifier_buff_active = false
 
 	state = AbilityState.TELEGRAPH
 	state_duration = maxf(data.telegraph_duration * _telegraph_scale, 0.25)
@@ -126,11 +129,20 @@ func register_counter_progress(amount: int = 1) -> bool:
 	return false
 
 
+func begin_modifier_buff_window(duration_sec: float) -> void:
+	if data == null or state != AbilityState.ACTIVE:
+		return
+	modifier_buff_active = true
+	state_duration = maxf(duration_sec * _duration_scale, 0.2)
+	state_timer = state_duration
+
+
 func enter_cooldown(countered: bool = false) -> void:
 	if data == null:
 		reset()
 		return
 	was_countered = countered
+	modifier_buff_active = false
 	state = AbilityState.COOLDOWN
 	state_duration = maxf(data.cooldown_duration * _cooldown_scale, 0.5)
 	state_timer = state_duration
@@ -170,6 +182,7 @@ func to_status_dict() -> Dictionary:
 		"counter_target": counter_target,
 		"counter_hint": data.counter_hint if data != null else "",
 		"was_countered": was_countered,
+		"modifier_buff_active": modifier_buff_active,
 	}
 
 

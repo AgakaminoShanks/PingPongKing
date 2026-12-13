@@ -6,6 +6,9 @@ extends CharacterBody2D
 signal wall_bounced
 signal paddle_bounced(paddle_side: int)
 
+const BOSS_SPEED_CEILING_MULTIPLIER: float = 2.25
+const MAX_TRAIL_POINTS: int = 6
+
 @export var starting_speed: float = 220.0
 @export var speed_increment: float = 14.0
 @export var max_speed: float = 420.0
@@ -21,6 +24,15 @@ var _direction: Vector2 = Vector2.RIGHT
 var _current_speed: float = 0.0
 var _speed_multiplier: float = 1.0
 var _boss_zone_speed_multiplier: float = 1.0
+var _boss_ball_speed_multiplier: float = 1.0
+var _boss_ball_modifier_id: String = ""
+var _boss_ball_modifier_color: Color = Color(1.0, 0.88, 0.16, 1.0)
+var _boss_ball_trail_enabled: bool = false
+var _is_grounded_return: bool = false
+var _reduced_effects: bool = false
+var _previous_position: Vector2 = Vector2.ZERO
+var _has_previous_position: bool = false
+var _trail_points: Array[Vector2] = []
 var _energy_ball_enabled: bool = false
 var _energy_hit_bonus: float = 0.0
 var _energy_color: Color = Color(0.85098, 0.27451, 0.937255, 1)
@@ -39,14 +51,22 @@ func reset_to_center() -> void:
 	velocity = Vector2.ZERO
 	if _arena != null:
 		global_position = _arena.get_center()
+	_previous_position = global_position
+	_has_previous_position = false
+	_trail_points.clear()
+	reset_boss_ball_modifier()
 
 
 func set_active(enabled: bool) -> void:
 	_active = enabled
 	if not enabled:
 		velocity = Vector2.ZERO
+		_trail_points.clear()
+		_has_previous_position = false
 	else:
+		_previous_position = global_position
 		velocity = _direction * get_effective_speed()
+	queue_redraw()
 
 
 func is_active() -> bool:
@@ -57,9 +77,21 @@ func get_base_speed() -> float:
 	return _current_speed
 
 
+func get_effective_speed_ceiling() -> float:
+	var raw_cap := max_speed * maxf(_speed_multiplier, 1.0) * maxf(_boss_ball_speed_multiplier, 1.0)
+	return minf(raw_cap, max_speed * BOSS_SPEED_CEILING_MULTIPLIER)
+
+
 func get_effective_speed() -> float:
-	var cap := max_speed * maxf(_speed_multiplier, 1.0)
-	return minf(_current_speed * _speed_multiplier * _boss_zone_speed_multiplier, cap)
+	var unclipped := _current_speed * _speed_multiplier * _boss_zone_speed_multiplier * _boss_ball_speed_multiplier
+	return minf(unclipped, get_effective_speed_ceiling())
+
+
+func is_boss_ball_speed_ceiling_reached() -> bool:
+	if _boss_ball_speed_multiplier <= 1.01:
+		return false
+	var unclipped := _current_speed * _speed_multiplier * _boss_zone_speed_multiplier * _boss_ball_speed_multiplier
+	return unclipped > get_effective_speed_ceiling() + 0.01
 
 
 func get_current_speed() -> float:
@@ -74,8 +106,27 @@ func get_boss_zone_speed_multiplier() -> float:
 	return _boss_zone_speed_multiplier
 
 
+func get_boss_ball_speed_multiplier() -> float:
+	return _boss_ball_speed_multiplier
+
+
+func get_boss_ball_modifier_id() -> String:
+	return _boss_ball_modifier_id
+
+
+func is_grounded_return() -> bool:
+	return _is_grounded_return
+
+
 func is_energy_ball_enabled() -> bool:
 	return _energy_ball_enabled
+
+
+func set_reduced_effects(enabled: bool) -> void:
+	_reduced_effects = enabled
+	if enabled:
+		_trail_points.clear()
+	queue_redraw()
 
 
 func set_base_visual_color(col: Color) -> void:
@@ -99,6 +150,34 @@ func set_boss_zone_speed_multiplier(mult: float) -> void:
 	queue_redraw()
 
 
+func set_boss_ball_modifier(
+	mult: float,
+	modifier_id: String = "",
+	col: Color = Color(1.0, 0.88, 0.16, 1.0),
+	trail_enabled: bool = false
+) -> void:
+	var clamped := clampf(mult, 0.35, 2.5)
+	_boss_ball_speed_multiplier = clamped
+	_boss_ball_modifier_id = modifier_id
+	_boss_ball_modifier_color = col
+	_boss_ball_trail_enabled = trail_enabled
+	if not trail_enabled:
+		_trail_points.clear()
+	elif _trail_points.is_empty():
+		_trail_points.append(global_position)
+	_sync_ball_visual()
+	if _active:
+		velocity = _direction * get_effective_speed()
+	queue_redraw()
+
+
+func set_grounded_return(enabled: bool) -> void:
+	if _is_grounded_return == enabled:
+		return
+	_is_grounded_return = enabled
+	queue_redraw()
+
+
 func set_energy_ball_state(enabled: bool, hit_bonus: float = 0.0, energy_col: Color = Color(0.85098, 0.27451, 0.937255, 1)) -> void:
 	_energy_ball_enabled = enabled
 	_energy_hit_bonus = maxf(hit_bonus, 0.0) if enabled else 0.0
@@ -117,22 +196,60 @@ func reset_power_up_modifiers() -> void:
 	queue_redraw()
 
 
-func reset_boss_modifiers() -> void:
-	if is_equal_approx(_boss_zone_speed_multiplier, 1.0):
+func reset_boss_ball_modifier() -> void:
+	var changed := (
+		not is_equal_approx(_boss_ball_speed_multiplier, 1.0)
+		or not _boss_ball_modifier_id.is_empty()
+		or _boss_ball_trail_enabled
+		or _is_grounded_return
+	)
+	_boss_ball_speed_multiplier = 1.0
+	_boss_ball_modifier_id = ""
+	_boss_ball_trail_enabled = false
+	_is_grounded_return = false
+	_trail_points.clear()
+	if not changed:
 		return
-	_boss_zone_speed_multiplier = 1.0
+	_sync_ball_visual()
 	if _active:
 		velocity = _direction * get_effective_speed()
 	queue_redraw()
 
 
+func reset_boss_modifiers() -> void:
+	var zone_changed := not is_equal_approx(_boss_zone_speed_multiplier, 1.0)
+	_boss_zone_speed_multiplier = 1.0
+	reset_boss_ball_modifier()
+	if zone_changed:
+		if _active:
+			velocity = _direction * get_effective_speed()
+		queue_redraw()
+
+
 func _sync_ball_visual() -> void:
 	var visual := get_node_or_null("Visual") as ColorRect
 	if visual != null:
-		visual.color = _energy_color if _energy_ball_enabled else _base_visual_color
+		if _energy_ball_enabled:
+			visual.color = _energy_color
+		elif not _boss_ball_modifier_id.is_empty() and _boss_ball_speed_multiplier > 1.01:
+			visual.color = _boss_ball_modifier_color
+		else:
+			visual.color = _base_visual_color
 
 
 func _draw() -> void:
+	if _boss_ball_trail_enabled and _boss_ball_speed_multiplier > 1.01:
+		if not _reduced_effects and _trail_points.size() >= 2:
+			for i in range(_trail_points.size() - 1):
+				var t0 := float(i + 1) / float(_trail_points.size())
+				var p0 := to_local(_trail_points[i])
+				var p1 := to_local(_trail_points[i + 1])
+				draw_line(p0, p1, Color(_boss_ball_modifier_color.r, _boss_ball_modifier_color.g, _boss_ball_modifier_color.b, 0.55 * t0), 5.0 * t0)
+				draw_line(p0, p1, Color(0.96, 0.99, 1.0, 0.65 * t0), 2.0 * t0)
+		draw_circle(Vector2.ZERO, ball_radius + 4.5, Color(_boss_ball_modifier_color.r, _boss_ball_modifier_color.g, _boss_ball_modifier_color.b, 0.28))
+		draw_arc(Vector2.ZERO, ball_radius + 3.2, 0.0, TAU, 16, Color(0.96, 0.99, 1.0, 0.92), 1.6)
+	if _is_grounded_return:
+		draw_arc(Vector2.ZERO, ball_radius + 2.4, 0.0, TAU, 12, Color(0.18, 0.92, 1.0, 0.85), 1.4)
 	if _boss_zone_speed_multiplier < 0.99:
 		draw_arc(Vector2.ZERO, ball_radius + 4.0, 0.0, TAU, 16, Color(0.24, 0.92, 0.45, 0.78), 1.5)
 	if _energy_ball_enabled:
@@ -144,14 +261,39 @@ func get_direction() -> Vector2:
 	return _direction
 
 
+func set_direction(dir: Vector2) -> void:
+	if dir.length_squared() <= 0.0001:
+		return
+	_direction = dir.normalized()
+	if _active:
+		velocity = _direction * get_effective_speed()
+
+
+func get_travel_angle_deg() -> float:
+	return rad_to_deg(atan2(absf(_direction.y), maxf(absf(_direction.x), 0.0001)))
+
+
+func has_previous_position() -> bool:
+	return _has_previous_position
+
+
+func get_previous_position() -> Vector2:
+	return _previous_position
+
+
 func launch_serve(horizontal_dir: int, angle_sign: float = 1.0) -> void:
 	var dir_x := 1.0 if horizontal_dir >= 0 else -1.0
 	var dir_y := 1.0 if angle_sign >= 0.0 else -1.0
 	var angle_rad := deg_to_rad(serve_angle_deg) * dir_y
 	_direction = Vector2(cos(angle_rad) * dir_x, sin(angle_rad)).normalized()
 	_current_speed = starting_speed
+	_is_grounded_return = false
+	_trail_points.clear()
+	_previous_position = global_position
+	_has_previous_position = true
 	velocity = _direction * get_effective_speed()
 	_active = true
+	queue_redraw()
 
 
 func deflect_from_shield(out_dir_x: int, shield_x: float) -> void:
@@ -160,9 +302,11 @@ func deflect_from_shield(out_dir_x: int, shield_x: float) -> void:
 	if absf(_direction.x) < min_horizontal_ratio:
 		_direction.x = min_horizontal_ratio * dir_sign
 	_direction = _direction.normalized()
+	_is_grounded_return = false
 	global_position.x = shield_x + dir_sign * (ball_radius + 2.0)
 	if _active:
 		velocity = _direction * get_effective_speed()
+	queue_redraw()
 
 
 func compute_paddle_bounce(paddle_center_y: float, paddle_half_height: float, paddle_side: int) -> Vector2:
@@ -176,6 +320,9 @@ func compute_paddle_bounce(paddle_center_y: float, paddle_half_height: float, pa
 func _physics_process(delta: float) -> void:
 	if not _active:
 		return
+
+	_previous_position = global_position
+	_has_previous_position = true
 
 	var eff_speed := get_effective_speed()
 	var travel_distance := eff_speed * delta
@@ -191,6 +338,12 @@ func _physics_process(delta: float) -> void:
 
 	_enforce_vertical_arena_bounds()
 	velocity = _direction * get_effective_speed()
+
+	if _boss_ball_trail_enabled and _boss_ball_speed_multiplier > 1.01 and not _reduced_effects:
+		_trail_points.append(global_position)
+		if _trail_points.size() > MAX_TRAIL_POINTS:
+			_trail_points.remove_at(0)
+		queue_redraw()
 
 
 func _handle_collision(collision: KinematicCollision2D) -> void:
