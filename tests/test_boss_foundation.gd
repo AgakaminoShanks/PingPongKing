@@ -380,19 +380,19 @@ func _test_pause_resume_freezes_boss_timers() -> bool:
 	var boss_mgr := match_node.get_boss_manager()
 	var rt := boss_mgr.get_ability_runtime("spore_cloud")
 	boss_mgr.trigger_ability_by_id("spore_cloud")
-	var rem_before := rt.remaining_seconds
+	var rem_before: float = float(rt.state_timer)
 
 	match_node.pause_match()
 	match_node.step_match(3.0)
 	boss_mgr.step_boss(3.0, true)
-	if not is_equal_approx(rt.remaining_seconds, rem_before) or rt.state != BossAbilityRuntime.AbilityState.TELEGRAPH:
+	if not is_equal_approx(rt.state_timer, rem_before) or rt.state != BossAbilityRuntime.AbilityState.TELEGRAPH:
 		push_error("Pause must freeze boss ability timers.")
 		_free_match(match_node)
 		return false
 
 	match_node.resume_match()
 	match_node.step_match(0.5)
-	if rt.remaining_seconds >= rem_before:
+	if rt.state_timer >= rem_before:
 		push_error("Resuming match must unfreeze boss ability timers.")
 		_free_match(match_node)
 		return false
