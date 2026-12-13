@@ -117,8 +117,13 @@ func step_ai(delta: float) -> void:
 		_reaction_timer = 0.0
 		_volley_mistake_offset = 0.0
 
+	var clamped_desired_y := _arena.clamp_paddle_y(desired_y, get_half_height())
+	if absf(clamped_desired_y - global_position.y) <= reaction_dead_zone:
+		_perceived_target_y = clamped_desired_y
+		return
+
 	var blend := clampf(reaction_smoothing * delta, 0.0, 1.0)
-	_perceived_target_y = lerpf(_perceived_target_y, desired_y, blend)
+	_perceived_target_y = lerpf(_perceived_target_y, clamped_desired_y, blend)
 	var target_y := _arena.clamp_paddle_y(_perceived_target_y, get_half_height())
 
 	var diff := target_y - global_position.y

@@ -92,6 +92,31 @@ func save_progress(data: Dictionary) -> bool:
 			if not existing_raw.is_empty():
 				_write_text_file(get_backup_path(), existing_raw)
 
+	return _write_primary_atomically(payload)
+
+
+func reset_progress() -> bool:
+	var clean := create_default_data()
+	if not _is_valid_save_payload(clean):
+		return false
+	var payload := JSON.stringify(clean, "\t")
+	if payload.strip_edges().is_empty():
+		return false
+
+	# Replace primary save atomically first without recreating .bak from the old primary file.
+	var saved := _write_primary_atomically(payload)
+	var temp_path := get_temp_path()
+	if FileAccess.file_exists(temp_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_path))
+	if saved:
+		var backup_path := get_backup_path()
+		if FileAccess.file_exists(backup_path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(backup_path))
+		_last_load_status = "reset"
+	return saved
+
+
+func _write_primary_atomically(payload: String) -> bool:
 	var temp_path := get_temp_path()
 	if not _write_text_file(temp_path, payload):
 		push_error("CampaignSaveStore: failed writing temporary save '%s'." % temp_path)
@@ -110,20 +135,6 @@ func save_progress(data: Dictionary) -> bool:
 			return false
 
 	return true
-
-
-func reset_progress() -> bool:
-	var clean := create_default_data()
-	var backup_path := get_backup_path()
-	if FileAccess.file_exists(backup_path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(backup_path))
-	var temp_path := get_temp_path()
-	if FileAccess.file_exists(temp_path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_path))
-	var saved := save_progress(clean)
-	if saved:
-		_last_load_status = "reset"
-	return saved
 
 
 func sanitize_loaded_data(
