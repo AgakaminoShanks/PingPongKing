@@ -384,28 +384,47 @@ func _handle_collision(collision: KinematicCollision2D) -> void:
 
 
 func _sanitize_wall_direction(normal: Vector2) -> void:
-	if absf(_direction.y) < min_wall_bounce_vertical_ratio:
-		var sign_y := 1.0 if normal.y >= 0.0 else -1.0
-		_direction.y = min_wall_bounce_vertical_ratio * sign_y
+	var min_v: float = clampf(min_wall_bounce_vertical_ratio, 0.0, 0.95)
+	var min_h: float = clampf(min_horizontal_ratio, 0.0, 0.95)
+	if min_v * min_v + min_h * min_h > 1.0:
+		min_h = sqrt(maxf(1.0 - min_v * min_v, 0.0))
+
+	if _direction.length_squared() <= 0.0001:
+		var fallback_y: float = 1.0 if normal.y >= 0.0 else -1.0
+		_direction = Vector2(1.0, fallback_y).normalized()
+	else:
 		_direction = _direction.normalized()
-	if absf(_direction.x) < min_horizontal_ratio:
-		var sign_x := 1.0 if _direction.x >= 0.0 else -1.0
-		_direction.x = min_horizontal_ratio * sign_x
-		_direction = _direction.normalized()
+
+	var sign_y: float = 1.0 if normal.y >= 0.0 else -1.0
+	if absf(normal.y) < 0.01:
+		sign_y = 1.0 if _direction.y >= 0.0 else -1.0
+	var sign_x: float = 1.0 if _direction.x >= 0.0 else -1.0
+
+	if absf(_direction.y) < min_v or (absf(normal.y) >= 0.01 and _direction.y * sign_y <= 0.0):
+		var target_x: float = sqrt(maxf(1.0 - min_v * min_v, 0.0))
+		_direction = Vector2(sign_x * target_x, sign_y * min_v).normalized()
+
+	if absf(_direction.x) < min_h:
+		var target_y: float = sqrt(maxf(1.0 - min_h * min_h, 0.0))
+		_direction = Vector2(sign_x * min_h, sign_y * target_y).normalized()
 
 
 func _enforce_vertical_arena_bounds() -> void:
 	if _arena == null:
 		return
-	var min_y := _arena.get_top_y() + ball_radius
-	var max_y := _arena.get_bottom_y() - ball_radius
+	var min_y: float = _arena.get_top_y() + ball_radius
+	var max_y: float = _arena.get_bottom_y() - ball_radius
 	if global_position.y < min_y:
 		global_position.y = min_y
 		if _direction.y < 0.0:
 			_direction.y = absf(_direction.y)
-			_sanitize_wall_direction(Vector2.DOWN)
+		_sanitize_wall_direction(Vector2.DOWN)
+		if _active:
+			velocity = _direction * get_effective_speed()
 	elif global_position.y > max_y:
 		global_position.y = max_y
 		if _direction.y > 0.0:
 			_direction.y = -absf(_direction.y)
-			_sanitize_wall_direction(Vector2.UP)
+		_sanitize_wall_direction(Vector2.UP)
+		if _active:
+			velocity = _direction * get_effective_speed()

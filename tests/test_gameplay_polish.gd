@@ -134,6 +134,50 @@ func _test_ball_speed_cap_wall_clamp_and_loop_guard() -> bool:
 		ball.free()
 		arena.free()
 		return false
+	if not is_equal_approx(ball.get_direction().length(), 1.0) or ball.get_direction().x <= 0.0:
+		push_error("Expected normalized direction preserving positive X after top clamp.")
+		ball.free()
+		arena.free()
+		return false
+
+	# Already travelling inward near top boundary with shallow angle must still enforce vertical ratio.
+	ball.global_position = Vector2(180.0, arena.get_top_y() - 2.0)
+	ball._direction = Vector2(-1.0, 0.02).normalized()
+	ball._enforce_vertical_arena_bounds()
+	if absf(ball.get_direction().y) < ball.min_wall_bounce_vertical_ratio - 0.001 or ball.get_direction().y <= 0.0 or ball.get_direction().x >= 0.0:
+		push_error("Expected top boundary clamp to enforce vertical ratio even when already moving downward.")
+		ball.free()
+		arena.free()
+		return false
+
+	# Equivalent bottom boundary clamp enforcement (outward and inward shallow angles).
+	ball.global_position = Vector2(180.0, arena.get_bottom_y() + 5.0)
+	ball._direction = Vector2(-1.0, 0.02).normalized()
+	ball._enforce_vertical_arena_bounds()
+	if ball.global_position.y > arena.get_bottom_y() - ball.ball_radius + 0.01:
+		push_error("Ball escaped past bottom wall.")
+		ball.free()
+		arena.free()
+		return false
+	if absf(ball.get_direction().y) < ball.min_wall_bounce_vertical_ratio - 0.001 or ball.get_direction().y >= 0.0:
+		push_error("Expected vertical ratio enforcement after bottom boundary clamp.")
+		ball.free()
+		arena.free()
+		return false
+	if not is_equal_approx(ball.get_direction().length(), 1.0) or ball.get_direction().x >= 0.0:
+		push_error("Expected normalized direction preserving negative X after bottom clamp.")
+		ball.free()
+		arena.free()
+		return false
+
+	ball.global_position = Vector2(180.0, arena.get_bottom_y() + 2.0)
+	ball._direction = Vector2(1.0, -0.02).normalized()
+	ball._enforce_vertical_arena_bounds()
+	if absf(ball.get_direction().y) < ball.min_wall_bounce_vertical_ratio - 0.001 or ball.get_direction().y >= 0.0 or ball.get_direction().x <= 0.0:
+		push_error("Expected bottom boundary clamp to enforce vertical ratio even when already moving upward.")
+		ball.free()
+		arena.free()
+		return false
 
 	ball.free()
 	arena.free()

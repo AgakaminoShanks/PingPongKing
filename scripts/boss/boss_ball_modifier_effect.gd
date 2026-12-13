@@ -243,10 +243,13 @@ func _draw() -> void:
 
 	var seg_h := span / float(ARC_SEGMENTS)
 	for i in range(ARC_SEGMENTS):
-		var y0 := _top_y + float(i) * seg_h
-		var y1 := _top_y + float(i + 1) * seg_h
-		var ox0 := 0.0 if _reduced_effects else _arc_offsets[i]
-		var ox1 := 0.0 if _reduced_effects else _arc_offsets[i + 1]
+		var y0: float = _top_y + float(i) * seg_h
+		var y1: float = _top_y + float(i + 1) * seg_h
+		var ox0: float = 0.0
+		var ox1: float = 0.0
+		if not _reduced_effects:
+			ox0 = _arc_offsets[i]
+			ox1 = _arc_offsets[i + 1]
 		var p0 := Vector2(_rail_x + ox0, y0)
 		var p1 := Vector2(_rail_x + ox1, y1)
 		draw_line(p0, p1, Color(_secondary_color.r, _secondary_color.g, _secondary_color.b, 0.88), 2.0)
@@ -263,26 +266,54 @@ func _draw() -> void:
 
 func _draw_three_prong_emitter(base_y: float, inward_dir_y: float, is_telegraph: bool, progress: float, intensity: float) -> void:
 	# Dark steel mounting block anchored cleanly at top/bottom arena wall.
-	var mount_h := 8.0
-	var mount_rect := Rect2(_rail_x - 13.0, base_y if inward_dir_y > 0.0 else base_y - mount_h, 26.0, mount_h)
+	var mount_h: float = 8.0
+	var mount_y: float = base_y
+	if inward_dir_y <= 0.0:
+		mount_y = base_y - mount_h
+	var mount_rect := Rect2(_rail_x - 13.0, mount_y, 26.0, mount_h)
 	draw_rect(mount_rect, _steel_color)
 	draw_rect(mount_rect, Color(_primary_color.r, _primary_color.g, _primary_color.b, 0.7), false, 1.2)
 
 	# Three electric prongs: left, center, right.
-	var prong_offsets := [-8.0, 0.0, 8.0]
-	var prong_len := 8.0 + (4.0 * progress if is_telegraph else 5.0)
-	var tip_y := base_y + inward_dir_y * (mount_h + prong_len)
+	var prong_offsets: Array[float] = [-8.0, 0.0, 8.0]
+	var prong_extra: float = 5.0
+	if is_telegraph:
+		prong_extra = 4.0 * progress
+	var prong_len: float = 8.0 + prong_extra
+	var tip_y: float = base_y + inward_dir_y * (mount_h + prong_len)
+
 	for idx in range(prong_offsets.size()):
-		var px := _rail_x + prong_offsets[idx]
+		var offset_x: float = prong_offsets[idx]
+		var px: float = _rail_x + offset_x
 		var start_p := Vector2(px, base_y + inward_dir_y * mount_h)
-		var end_p := Vector2(px if idx == 1 else _rail_x + prong_offsets[idx] * 0.65, tip_y - (inward_dir_y * 2.0 if idx != 1 else 0.0))
-		var prong_col := _primary_color if not is_telegraph or idx == 1 else Color(_primary_color.r, _primary_color.g, _primary_color.b, 0.85)
+
+		var end_x: float = px
+		var end_y: float = tip_y
+		if idx != 1:
+			end_x = _rail_x + offset_x * 0.65
+			end_y = tip_y - inward_dir_y * 2.0
+		var end_p := Vector2(end_x, end_y)
+
+		var prong_col: Color = _primary_color
+		if is_telegraph and idx != 1:
+			prong_col = Color(_primary_color.r, _primary_color.g, _primary_color.b, 0.85)
 		draw_line(start_p, end_p, prong_col, 2.2)
-		draw_circle(end_p, 2.0 + (0.6 * intensity if not _reduced_effects else 0.0), _spark_color if (not is_telegraph or progress > 0.65) else _primary_color)
+
+		var tip_radius: float = 2.0
+		if not _reduced_effects:
+			tip_radius += 0.6 * intensity
+		var tip_col: Color = _primary_color
+		if not is_telegraph or progress > 0.65:
+			tip_col = _spark_color
+		draw_circle(end_p, tip_radius, tip_col)
 
 	# Intensifying electrical arcs across the three prongs during telegraph/active.
 	if is_telegraph and (progress > 0.25 or not _reduced_effects):
-		var arc_alpha := clampf(0.35 + 0.65 * progress, 0.0, 1.0)
-		var arc_y := base_y + inward_dir_y * (mount_h + prong_len * 0.72)
-		draw_line(Vector2(_rail_x - 6.0, arc_y), Vector2(_rail_x, arc_y + inward_dir_y * (2.5 if _reduced_effects else 3.5 * intensity)), Color(_spark_color.r, _spark_color.g, _spark_color.b, arc_alpha), 1.4)
-		draw_line(Vector2(_rail_x, arc_y + inward_dir_y * (2.5 if _reduced_effects else 3.5 * intensity)), Vector2(_rail_x + 6.0, arc_y), Color(_primary_color.r, _primary_color.g, _primary_color.b, arc_alpha), 1.4)
+		var arc_alpha: float = clampf(0.35 + 0.65 * progress, 0.0, 1.0)
+		var arc_y: float = base_y + inward_dir_y * (mount_h + prong_len * 0.72)
+		var arc_dip: float = 2.5
+		if not _reduced_effects:
+			arc_dip = 3.5 * intensity
+		var arc_mid := Vector2(_rail_x, arc_y + inward_dir_y * arc_dip)
+		draw_line(Vector2(_rail_x - 6.0, arc_y), arc_mid, Color(_spark_color.r, _spark_color.g, _spark_color.b, arc_alpha), 1.4)
+		draw_line(arc_mid, Vector2(_rail_x + 6.0, arc_y), Color(_primary_color.r, _primary_color.g, _primary_color.b, arc_alpha), 1.4)
