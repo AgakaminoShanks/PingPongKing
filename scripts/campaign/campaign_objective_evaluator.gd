@@ -70,7 +70,7 @@ func step(delta: float, is_active_play: bool) -> Dictionary:
 			CampaignObjectiveData.ObjectiveType.PERFORMANCE_VICTORY,
 		]:
 			_early_failed = true
-			_early_fail_reason = "TIME LIMIT EXPIRED (%.0FS)" % _objective.time_limit_seconds
+			_early_fail_reason = "TIME LIMIT EXPIRED (%.0fS)" % _objective.time_limit_seconds
 			return {"mandatory_failed": true, "reason": _early_fail_reason}
 	return {}
 
@@ -139,7 +139,7 @@ func evaluate_match_end(player_won_match: bool, player_score: int, ai_score: int
 			fail_reason = "AI SCORE %d EXCEEDED CAP %d" % [ai_score, _objective.max_opponent_score]
 		elif _objective.time_limit_seconds > 0.0 and _elapsed_play_seconds > _objective.time_limit_seconds:
 			criteria_ok = false
-			fail_reason = "TIME %.1FS EXCEEDED %.0FS LIMIT" % [_elapsed_play_seconds, _objective.time_limit_seconds]
+			fail_reason = "TIME %.1fS EXCEEDED %.0fS LIMIT" % [_elapsed_play_seconds, _objective.time_limit_seconds]
 		elif _objective.objective_type == CampaignObjectiveData.ObjectiveType.COMEBACK_VICTORY and _peak_ai_score < _objective.min_opponent_score_reached:
 			criteria_ok = false
 			fail_reason = "AI NEEDED %d+ PTS FOR COMEBACK (HAD %d)" % [_objective.min_opponent_score_reached, _peak_ai_score]
@@ -197,7 +197,7 @@ func get_live_status(player_score: int, ai_score: int) -> Dictionary:
 				tone = "warning" if ai_score == _objective.max_opponent_score else "normal"
 			CampaignObjectiveData.ObjectiveType.TIMED_VICTORY:
 				var rem := get_remaining_seconds()
-				badge = "TIMER · %.1FS LEFT" % rem
+				badge = "TIMER · %.1fS LEFT" % rem
 				tone = "warning" if rem <= 15.0 else "normal"
 			CampaignObjectiveData.ObjectiveType.COMEBACK_VICTORY:
 				if _peak_ai_score >= _objective.min_opponent_score_reached:
@@ -212,7 +212,7 @@ func get_live_status(player_score: int, ai_score: int) -> Dictionary:
 					var cur_margin := player_score - ai_score
 					parts.append("MARGIN %+d (NEED +%d)" % [cur_margin, _objective.min_margin])
 				if _objective.time_limit_seconds > 0.0:
-					parts.append("%.1FS" % get_remaining_seconds())
+					parts.append("%.1fS" % get_remaining_seconds())
 				if _objective.max_opponent_score >= 0:
 					parts.append("AI %d/%d" % [ai_score, _objective.max_opponent_score])
 				badge = " · ".join(parts) if not parts.is_empty() else _objective.display_name
