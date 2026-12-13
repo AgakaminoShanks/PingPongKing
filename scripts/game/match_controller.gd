@@ -774,7 +774,7 @@ func _on_boss_phase_changed(phase_number: int, phase_name: String) -> void:
 
 
 func _on_boss_ability_state_changed(_ability_id: String, _new_state: int, status_info: Dictionary) -> void:
-	if _hud != null:
+	if _hud != null and _boss_manager != null and _boss_manager.is_enabled():
 		_hud.update_boss_status(status_info)
 
 

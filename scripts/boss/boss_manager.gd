@@ -49,6 +49,7 @@ func configure(
 	power_up_manager: PowerUpManager = null,
 	reduced_effects: bool = false
 ) -> void:
+	_encounter_active = false
 	clear_all()
 
 	_boss_data = boss_data

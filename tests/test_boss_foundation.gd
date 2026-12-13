@@ -499,12 +499,27 @@ func _test_quick_match_isolation_after_boss() -> bool:
 		push_error("Quick Match must clear XENO-ORB boss visual profile from AIPaddle.")
 		_free_match(match_node)
 		return false
-	if boss_lbl != null and boss_lbl.visible:
-		push_error("Quick Match must hide %BossStatusLabel.")
+	if boss_lbl != null and (boss_lbl.visible or not boss_lbl.text.is_empty()):
+		push_error("Quick Match must hide and clear %BossStatusLabel.")
 		_free_match(match_node)
 		return false
 	if match_node.opponent_name != "TRAINING BOT" or match_node.target_score != 5:
 		push_error("Quick Match default opponent and target_score must remain untouched.")
+		_free_match(match_node)
+		return false
+
+	# Stepping Quick Match must never re-activate boss HUD or zones.
+	_advance_to_playing(match_node)
+	match_node.step_match(1.0)
+	if boss_mgr.is_enabled() or (boss_lbl != null and boss_lbl.visible):
+		push_error("Stepping Quick Match must keep BossManager disabled and %BossStatusLabel hidden.")
+		_free_match(match_node)
+		return false
+
+	# Switching from Quick Match back to Campaign Level 10 must re-initialize boss HUD cleanly.
+	match_node.configure_campaign_level(cmp_mgr.get_world("world_01"), cmp_mgr.get_level("w1_l10"))
+	if not boss_mgr.is_enabled() or boss_lbl == null or not boss_lbl.visible or boss_lbl.text.is_empty():
+		push_error("Switching from Quick Match back to w1_l10 must re-enable BossManager and %BossStatusLabel.")
 		_free_match(match_node)
 		return false
 

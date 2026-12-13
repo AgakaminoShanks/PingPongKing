@@ -203,7 +203,7 @@ func set_boss_encounter(boss_data: BossData) -> void:
 func update_boss_status(status: Dictionary) -> void:
 	if _boss_status_label == null:
 		return
-	if status.is_empty():
+	if status.is_empty() or _boss_display_name.is_empty():
 		_boss_status_label.visible = false
 		_boss_status_label.text = ""
 		return
