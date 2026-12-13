@@ -13,6 +13,7 @@ signal ability_cast(ability_data: BossAbilityData)
 signal ability_activated(ability_data: BossAbilityData, zone_rect: Rect2)
 signal ability_countered(ability_data: BossAbilityData)
 signal ability_ended(ability_data: BossAbilityData, reason: String)
+signal ball_modifier_applied(ability_data: BossAbilityData, speed_multiplier: float, duration_sec: float)
 signal boss_defeated(boss_data: BossData)
 
 const MIN_ZONE_PADDLE_MARGIN_X: float = 44.0
@@ -696,10 +697,12 @@ func _apply_active_ball_modifiers() -> void:
 
 	for ab_id in _active_ball_modifiers.keys():
 		var mod := _active_ball_modifiers.get(ab_id, null) as BossBallModifierEffect
-		if mod == null or not is_instance_valid(mod) or not mod.is_active_modifier():
+		if mod == null or not is_instance_valid(mod) or mod.is_consumed() or not mod.is_active_modifier():
 			continue
 		var rt := get_ability_runtime(str(ab_id))
 		if rt == null or rt.state != BossAbilityRuntime.AbilityState.ACTIVE or rt.data == null:
+			continue
+		if rt.modifier_consumed or rt.modifier_buff_active:
 			continue
 
 		if not mod.check_segment_crossing(seg_start, curr_pos, _ball.ball_radius):
@@ -707,6 +710,8 @@ func _apply_active_ball_modifiers() -> void:
 
 		var cross_pos := Vector2(mod.get_rail_x(), clampf(curr_pos.y, mod.get_modifier_rect().position.y + 12.0, mod.get_modifier_rect().end.y - 12.0))
 		if _is_ball_grounded_for_ability(rt.data):
+			mod.mark_consumed()
+			rt.mark_modifier_consumed()
 			_remove_ball_modifier(str(ab_id))
 			_has_player_return = false
 			_last_player_return_angle_deg = 90.0
@@ -723,6 +728,7 @@ func _apply_active_ball_modifiers() -> void:
 		_spawn_gate_burst(cross_pos, false, mod.get_primary_color(), mod.get_secondary_color())
 		if consume:
 			mod.mark_consumed()
+			rt.mark_modifier_consumed()
 			_remove_ball_modifier(str(ab_id))
 		_has_player_return = false
 		_last_player_return_angle_deg = 90.0
@@ -735,9 +741,12 @@ func _apply_active_ball_modifiers() -> void:
 func _apply_ball_modifier_buff(rt: BossAbilityRuntime, speed_mult: float, duration_sec: float, glow_col: Color) -> void:
 	if rt == null or rt.data == null or _ball == null:
 		return
+	if rt.activation_id > 0 and _ball.get_boss_ball_activation_id() == rt.activation_id and _active_ball_buff_id == rt.data.ability_id:
+		return
 	_active_ball_buff_id = rt.data.ability_id
 	rt.begin_modifier_buff_window(duration_sec)
-	_ball.set_boss_ball_modifier(speed_mult, rt.data.ability_id, glow_col, true)
+	_ball.set_boss_ball_modifier(speed_mult, rt.data.ability_id, glow_col, true, rt.activation_id)
+	ball_modifier_applied.emit(rt.data, speed_mult, duration_sec)
 
 
 func _clear_active_ball_buff() -> void:
@@ -838,6 +847,7 @@ func _remove_ball_modifier(ability_id: String) -> void:
 	var mod := _active_ball_modifiers[ability_id] as BossBallModifierEffect
 	_active_ball_modifiers.erase(ability_id)
 	if mod != null and is_instance_valid(mod):
+		mod.mark_consumed()
 		if mod.get_parent() == self:
 			remove_child(mod)
 		mod.queue_free()

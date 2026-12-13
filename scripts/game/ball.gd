@@ -26,6 +26,7 @@ var _speed_multiplier: float = 1.0
 var _boss_zone_speed_multiplier: float = 1.0
 var _boss_ball_speed_multiplier: float = 1.0
 var _boss_ball_modifier_id: String = ""
+var _boss_ball_activation_id: int = 0
 var _boss_ball_modifier_color: Color = Color(1.0, 0.88, 0.16, 1.0)
 var _boss_ball_trail_enabled: bool = false
 var _is_grounded_return: bool = false
@@ -114,6 +115,10 @@ func get_boss_ball_modifier_id() -> String:
 	return _boss_ball_modifier_id
 
 
+func get_boss_ball_activation_id() -> int:
+	return _boss_ball_activation_id
+
+
 func is_grounded_return() -> bool:
 	return _is_grounded_return
 
@@ -154,11 +159,15 @@ func set_boss_ball_modifier(
 	mult: float,
 	modifier_id: String = "",
 	col: Color = Color(1.0, 0.88, 0.16, 1.0),
-	trail_enabled: bool = false
+	trail_enabled: bool = false,
+	activation_id: int = 0
 ) -> void:
+	if activation_id > 0 and activation_id == _boss_ball_activation_id and modifier_id == _boss_ball_modifier_id:
+		return
 	var clamped := clampf(mult, 0.35, 2.5)
 	_boss_ball_speed_multiplier = clamped
 	_boss_ball_modifier_id = modifier_id
+	_boss_ball_activation_id = activation_id
 	_boss_ball_modifier_color = col
 	_boss_ball_trail_enabled = trail_enabled
 	if not trail_enabled:
@@ -200,11 +209,13 @@ func reset_boss_ball_modifier() -> void:
 	var changed := (
 		not is_equal_approx(_boss_ball_speed_multiplier, 1.0)
 		or not _boss_ball_modifier_id.is_empty()
+		or _boss_ball_activation_id != 0
 		or _boss_ball_trail_enabled
 		or _is_grounded_return
 	)
 	_boss_ball_speed_multiplier = 1.0
 	_boss_ball_modifier_id = ""
+	_boss_ball_activation_id = 0
 	_boss_ball_trail_enabled = false
 	_is_grounded_return = false
 	_trail_points.clear()

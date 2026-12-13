@@ -225,13 +225,20 @@ func _test_bidirectional_and_high_speed_segment_crossing() -> bool:
 	var rt := boss_mgr.get_ability_runtime("electric_rail")
 
 	var buff_counts := {"activated": 0}
+	var seen_activation_ids: Array[int] = []
+	boss_mgr.ball_modifier_applied.connect(func(_ab: BossAbilityData, _mult: float, _dur: float) -> void:
+		buff_counts["activated"] = int(buff_counts["activated"]) + 1
+	)
 	boss_mgr.ability_state_changed.connect(func(_id: String, _st: int, info: Dictionary) -> void:
 		if bool(info.get("modifier_buff_active", false)):
-			buff_counts["activated"] = int(buff_counts["activated"]) + 1
+			var act_id: int = int(info.get("activation_id", 0))
+			if not seen_activation_ids.has(act_id):
+				seen_activation_ids.append(act_id)
 	)
 
 	# 1. Left-to-right high-speed crossing (single jump from x=120 to x=280 over rail at x=200).
 	var rail_x := 200.0
+	var base_speed := ball.get_base_speed()
 	ball.global_position = Vector2(120.0, arena.get_center().y)
 	ball.set_direction(Vector2(1.0, 0.35)) # > 12 deg -> non-grounded
 	ball.set_active(true)
@@ -240,12 +247,23 @@ func _test_bidirectional_and_high_speed_segment_crossing() -> bool:
 	boss_mgr.step_boss(rt.data.telegraph_duration + 0.02, true)
 	boss_mgr.step_boss(rt.data.cast_duration + 0.02, true)
 
+	var active_mods := boss_mgr.get_active_ball_modifiers()
+	if active_mods.size() != 1:
+		push_error("Expected 1 active Electric Rail before crossing.")
+		_free_match(match_node)
+		return false
+	var first_rail := active_mods[0]
+
 	# High-speed teleport across rail without landing on rail_x.
 	ball.global_position = Vector2(280.0, arena.get_center().y + 18.0)
 	boss_mgr.step_boss(0.016, true)
 
-	if not is_equal_approx(ball.get_boss_ball_speed_multiplier(), 2.0):
-		push_error("Expected left-to-right high-speed segment crossing to apply 2.0x speed multiplier.")
+	if int(buff_counts["activated"]) != 1 or seen_activation_ids.size() != 1 or not is_equal_approx(ball.get_boss_ball_speed_multiplier(), 2.0):
+		push_error("Expected left-to-right high-speed segment crossing to apply 2.0x speed multiplier once.")
+		_free_match(match_node)
+		return false
+	if not first_rail.is_consumed() or first_rail.visible or first_rail.check_segment_crossing(Vector2(120.0, arena.get_center().y), Vector2(280.0, arena.get_center().y), ball.ball_radius):
+		push_error("Consumed Electric Rail reference must be immediately invalidated before deferred deletion.")
 		_free_match(match_node)
 		return false
 	if not boss_mgr.get_active_ball_modifiers().is_empty():
@@ -253,17 +271,29 @@ func _test_bidirectional_and_high_speed_segment_crossing() -> bool:
 		_free_match(match_node)
 		return false
 
-	# Re-crossing the same x position must NOT reactivate or compound.
+	# Re-crossing the same x position (and repeated idempotent application for the same activation_id) must NOT reactivate or compound.
 	var prev_count := int(buff_counts["activated"])
 	ball.global_position = Vector2(120.0, arena.get_center().y)
 	boss_mgr.step_boss(0.016, true)
-	if int(buff_counts["activated"]) != prev_count or not is_equal_approx(ball.get_boss_ball_speed_multiplier(), 2.0):
+	ball.set_boss_ball_modifier(2.0, "electric_rail", Color(1.0, 0.88, 0.16, 1.0), true, rt.activation_id)
+	if int(buff_counts["activated"]) != prev_count or seen_activation_ids.size() != 1 or not is_equal_approx(ball.get_boss_ball_speed_multiplier(), 2.0):
 		push_error("Re-crossing consumed Electric Rail must not re-trigger or compound multiplier.")
 		_free_match(match_node)
 		return false
 
-	# Expire & clear cooldown for direction 2 test.
-	boss_mgr.step_boss(4.0, true)
+	# Buff stays 2.0x until intended expiration, then restores exact baseline speed.
+	boss_mgr.step_boss(1.5, true)
+	if not is_equal_approx(ball.get_boss_ball_speed_multiplier(), 2.0):
+		push_error("Electric Rail multiplier must remain 2.0x until expiration.")
+		_free_match(match_node)
+		return false
+	boss_mgr.step_boss(2.2, true)
+	if not is_equal_approx(ball.get_boss_ball_speed_multiplier(), 1.0) or not is_equal_approx(ball.get_effective_speed(), base_speed):
+		push_error("Expected Electric Rail expiration to restore baseline ball speed.")
+		_free_match(match_node)
+		return false
+
+	# Clear cooldown for legitimate second Electric Rail activation (direction 2: right-to-left).
 	boss_mgr.step_boss(rt.data.cooldown_duration + 0.1, true)
 
 	# 2. Right-to-left crossing via Ball._physics_process high-speed motion.
@@ -282,8 +312,8 @@ func _test_bidirectional_and_high_speed_segment_crossing() -> bool:
 		if is_equal_approx(ball.get_boss_ball_speed_multiplier(), 2.0):
 			break
 
-	if not is_equal_approx(ball.get_boss_ball_speed_multiplier(), 2.0):
-		push_error("Expected right-to-left crossing to activate 2.0x speed modifier.")
+	if int(buff_counts["activated"]) != 2 or seen_activation_ids.size() != 2 or not is_equal_approx(ball.get_boss_ball_speed_multiplier(), 2.0):
+		push_error("Expected fresh right-to-left Electric Rail crossing after cooldown to activate cleanly once.")
 		_free_match(match_node)
 		return false
 

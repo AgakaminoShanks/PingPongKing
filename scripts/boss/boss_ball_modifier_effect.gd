@@ -92,7 +92,15 @@ func set_reduced_effects(enabled: bool) -> void:
 
 
 func mark_consumed() -> void:
+	if _is_consumed:
+		return
 	_is_consumed = true
+	_is_telegraph = false
+	_is_cast = false
+	_modifier_rect = Rect2()
+	visible = false
+	set_process(false)
+	set_physics_process(false)
 	queue_redraw()
 
 
@@ -101,7 +109,7 @@ func is_telegraph_visible() -> bool:
 
 
 func is_active_modifier() -> bool:
-	return not _is_telegraph and not _is_cast and not _is_consumed
+	return not _is_telegraph and not _is_cast and not _is_consumed and visible
 
 
 func is_consumed() -> bool:
