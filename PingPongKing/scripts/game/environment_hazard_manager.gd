@@ -580,7 +580,7 @@ func _draw() -> void:
 			if not spent:
 				var cy := r.get_center().y
 				for row_off in [-24.0, 0.0, 24.0]:
-					var base_y := cy + row_off
+					var base_y: float = cy + float(row_off)
 					var prev := Vector2(r.position.x + 2.0, base_y)
 					var segs := 4 if _reduced_effects else 7
 					for seg in range(1, segs + 1):
