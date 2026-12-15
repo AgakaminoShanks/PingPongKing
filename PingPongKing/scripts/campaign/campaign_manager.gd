@@ -160,17 +160,21 @@ func select_world(world_id: String) -> bool:
 
 	# Default current level inside this world to its next playable level.
 	var fallback_level_id := ""
+	var fallback_any_unlocked := ""
 	for level in world.levels:
 		if is_level_unlocked(level.level_id):
-			if fallback_level_id.is_empty():
+			if fallback_any_unlocked.is_empty():
+				fallback_any_unlocked = level.level_id
+			if not level.is_placeholder and fallback_level_id.is_empty():
 				fallback_level_id = level.level_id
-			if not is_level_completed(level.level_id):
+			if not level.is_placeholder and not is_level_completed(level.level_id):
 				_current_level_id = level.level_id
 				_progress["last_level_id"] = _current_level_id
 				return true
-	if not fallback_level_id.is_empty():
-		_current_level_id = fallback_level_id
-		_progress["last_level_id"] = fallback_level_id
+	var chosen_fallback := fallback_level_id if not fallback_level_id.is_empty() else fallback_any_unlocked
+	if not chosen_fallback.is_empty():
+		_current_level_id = chosen_fallback
+		_progress["last_level_id"] = chosen_fallback
 	return true
 
 

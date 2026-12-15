@@ -51,6 +51,7 @@ var _active_environment_id: String = WorldThemeCatalog.QUICK_MATCH_ENV_ID
 var _has_explicit_config: bool = false
 var _pending_opponent_config: Dictionary = {}
 var _pending_powerup_config: Dictionary = {"enabled": false}
+var _pending_rally_accel_config: Dictionary = {"enabled": false}
 var _pending_boss_id: String = ""
 var _reduced_effects: bool = false
 var _match_result_emitted: bool = false
@@ -108,6 +109,7 @@ func configure_quick_match() -> void:
 	opponent_name = DEFAULT_OPPONENT_NAME
 	_pending_opponent_config = {}
 	_pending_powerup_config = {"enabled": false}
+	_pending_rally_accel_config = {"enabled": false}
 	_pending_boss_id = ""
 	_has_explicit_config = true
 	if is_node_ready() and _arena != null and _player_paddle != null and _ai_paddle != null and _ball != null:
@@ -137,6 +139,7 @@ func configure_campaign_level(world_data: CampaignWorldData, level_data: Campaig
 	opponent_name = level_data.get_opponent_name()
 	_pending_opponent_config = level_data.opponent_config.duplicate(true)
 	_pending_powerup_config = level_data.get_powerup_config()
+	_pending_rally_accel_config = level_data.get_rally_acceleration_config()
 	_pending_boss_id = level_data.boss_id
 	_has_explicit_config = true
 	if is_node_ready() and _arena != null and _player_paddle != null and _ai_paddle != null and _ball != null:
@@ -225,6 +228,7 @@ func get_campaign_context() -> Dictionary:
 		"objective_config": campaign_objective_config.duplicate(true),
 		"objective_data": _active_objective_data.to_dict() if _active_objective_data != null else {},
 		"powerup_config": _pending_powerup_config.duplicate(true),
+		"rally_acceleration_config": _pending_rally_accel_config.duplicate(true),
 	}
 
 
@@ -290,6 +294,7 @@ func start_new_match() -> void:
 		if _ball != null:
 			_ball.reset_power_up_modifiers()
 			_ball.reset_boss_modifiers()
+			_ball.configure_rally_acceleration(_pending_rally_accel_config if match_mode == MatchMode.CAMPAIGN_MATCH else {"enabled": false})
 			_ball.configure(_arena)
 			_ball.set_active(false)
 
@@ -430,6 +435,7 @@ func score_point(player_scored: bool) -> void:
 
 	if _ball != null:
 		_ball.set_active(false)
+		_ball.reset_rally_acceleration_state()
 	if _player_paddle != null:
 		_player_paddle.set_input_enabled(false)
 	if _ai_paddle != null:
@@ -472,6 +478,7 @@ func score_point(player_scored: bool) -> void:
 func _finalize_match_end(player_won_match: bool) -> void:
 	if _ball != null:
 		_ball.set_active(false)
+		_ball.reset_rally_acceleration_state()
 	if _player_paddle != null:
 		_player_paddle.set_input_enabled(false)
 	if _ai_paddle != null:

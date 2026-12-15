@@ -66,11 +66,11 @@ func _test_catalog_and_level_config_contracts() -> bool:
 		if world.get_level_count() != 10:
 			push_error("Expected 10 levels in %s, got %d." % [world.world_id, world.get_level_count()])
 			return false
-		if i == 0 and world.is_placeholder:
-			push_error("World 1 should be a functional non-placeholder example.")
+		if (i == 0 or i == 1) and world.is_placeholder:
+			push_error("World %d should be a non-placeholder world." % (i + 1))
 			return false
-		if i > 0 and not world.is_placeholder:
-			push_error("World %d should be marked as placeholder for Stage 4A." % (i + 1))
+		if i > 1 and not world.is_placeholder:
+			push_error("World %d should be marked as placeholder." % (i + 1))
 			return false
 
 		for j in range(world.levels.size()):
@@ -644,8 +644,12 @@ func _test_stage_4b_themes_and_world_1() -> bool:
 		push_error("Unknown environment fallback failed for world_01.")
 		return false
 	var w2_pres := WorldThemeCatalog.resolve_presentation("world_02", "")
-	if (w2_pres["theme"] as WorldThemeData).theme_id != "placeholder_world_02":
-		push_error("Expected placeholder theme for world_02.")
+	if (w2_pres["theme"] as WorldThemeData).theme_id != WorldThemeCatalog.WORLD_2_THEME_ID:
+		push_error("Expected Power Plant theme for world_02.")
+		return false
+	var w3_pres := WorldThemeCatalog.resolve_presentation("world_03", "")
+	if (w3_pres["theme"] as WorldThemeData).theme_id != "placeholder_world_03":
+		push_error("Expected placeholder theme for world_03.")
 		return false
 	var qm_pres := WorldThemeCatalog.resolve_presentation("", "")
 	if (qm_pres["theme"] as WorldThemeData).theme_id != WorldThemeCatalog.QUICK_MATCH_THEME_ID:

@@ -79,7 +79,10 @@ func get_selected_level_id() -> String:
 
 
 func select_level_slot(level_id: String) -> bool:
-	if _campaign_manager == null or not _campaign_manager.is_level_unlocked(level_id):
+	if _campaign_manager == null:
+		return false
+	var level := _campaign_manager.get_level(level_id)
+	if level == null or level.is_placeholder or not _campaign_manager.is_level_unlocked(level_id):
 		return false
 	if not _campaign_manager.select_level(level_id):
 		return false
@@ -92,7 +95,8 @@ func select_level_slot(level_id: String) -> bool:
 func play_selected_level() -> bool:
 	if _campaign_manager == null or _selected_level_id.is_empty():
 		return false
-	if not _campaign_manager.is_level_unlocked(_selected_level_id):
+	var level := _campaign_manager.get_level(_selected_level_id)
+	if level == null or level.is_placeholder or not _campaign_manager.is_level_unlocked(_selected_level_id):
 		return false
 	level_play_requested.emit(_selected_level_id)
 	return true
@@ -134,16 +138,17 @@ func _refresh_view() -> void:
 		_world_progress_label.text = "%d / %d CLEARED" % [int(progress["completed"]), int(progress["total"])]
 
 	_clear_level_buttons()
-	var default_unlocked := ""
+	var default_playable := ""
 	var first_incomplete := ""
 
 	if _level_grid != null:
 		for level in world.levels:
 			var unlocked := _campaign_manager.is_level_unlocked(level.level_id)
 			var completed := _campaign_manager.is_level_completed(level.level_id)
-			if unlocked and default_unlocked.is_empty():
-				default_unlocked = level.level_id
-			if unlocked and not completed and first_incomplete.is_empty():
+			var playable := unlocked and not level.is_placeholder
+			if playable and default_playable.is_empty():
+				default_playable = level.level_id
+			if playable and not completed and first_incomplete.is_empty():
 				first_incomplete = level.level_id
 
 			var btn := Button.new()
@@ -152,12 +157,12 @@ func _refresh_view() -> void:
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			btn.mouse_filter = Control.MOUSE_FILTER_PASS
 			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			btn.disabled = not unlocked
+			btn.disabled = not playable
 
-			var tag := "LOCKED"
-			if completed:
+			var tag := "PLANNED" if level.is_placeholder else "LOCKED"
+			if completed and not level.is_placeholder:
 				tag = "CLEARED"
-			elif unlocked:
+			elif playable:
 				tag = "OPEN"
 
 			btn.text = "L%02d · %s\n[%s]" % [level.level_number, level.level_name, tag]
@@ -166,14 +171,18 @@ func _refresh_view() -> void:
 			_level_grid.add_child(btn)
 			_level_buttons[level.level_id] = btn
 
-	if _selected_level_id.is_empty() or not _campaign_manager.is_level_unlocked(_selected_level_id) or world.get_level_by_id(_selected_level_id) == null:
+	var selected_lvl := world.get_level_by_id(_selected_level_id)
+	if _selected_level_id.is_empty() or selected_lvl == null or selected_lvl.is_placeholder or not _campaign_manager.is_level_unlocked(_selected_level_id):
 		var candidate := _campaign_manager.get_current_level_id()
-		if world.get_level_by_id(candidate) != null and _campaign_manager.is_level_unlocked(candidate):
+		var candidate_lvl := world.get_level_by_id(candidate)
+		if candidate_lvl != null and not candidate_lvl.is_placeholder and _campaign_manager.is_level_unlocked(candidate):
 			_selected_level_id = candidate
 		elif not first_incomplete.is_empty():
 			_selected_level_id = first_incomplete
-		else:
-			_selected_level_id = default_unlocked
+		elif not default_playable.is_empty():
+			_selected_level_id = default_playable
+		elif not world.levels.is_empty():
+			_selected_level_id = world.levels[0].level_id
 
 	_update_button_styles()
 	_update_selected_info()
@@ -187,11 +196,14 @@ func _update_button_styles() -> void:
 		var btn := _level_buttons[lvl_id] as Button
 		if btn == null:
 			continue
+		var lvl := _campaign_manager.get_level(lvl_id)
+		var is_placeholder := lvl != null and lvl.is_placeholder
 		var unlocked := _campaign_manager.is_level_unlocked(lvl_id)
-		var completed := _campaign_manager.is_level_completed(lvl_id)
-		var is_selected := lvl_id == _selected_level_id and unlocked
+		var completed := _campaign_manager.is_level_completed(lvl_id) and not is_placeholder
+		var playable := unlocked and not is_placeholder
+		var is_selected := lvl_id == _selected_level_id and playable
 
-		if not unlocked:
+		if not playable:
 			btn.add_theme_stylebox_override("normal", _style_locked)
 			btn.add_theme_stylebox_override("disabled", _style_locked)
 			btn.add_theme_color_override("font_disabled_color", Color(0.45, 0.51, 0.62, 1))
@@ -217,6 +229,7 @@ func _update_selected_info() -> void:
 		return
 	var level := _campaign_manager.get_level(_selected_level_id)
 	var unlocked := level != null and _campaign_manager.is_level_unlocked(level.level_id)
+	var playable := unlocked and level != null and not level.is_placeholder
 	if level == null:
 		if _selected_level_title != null:
 			_selected_level_title.text = "NO LEVEL SELECTED"
@@ -243,6 +256,8 @@ func _update_selected_info() -> void:
 		var obj_line := "%s: %s" % [level.get_objective_title(), level.get_objective_description()]
 		if obj_data != null and obj_data.has_bonus_challenge():
 			obj_line += "\nBONUS: %s" % obj_data.get_bonus_description()
+		if level.has_rally_acceleration():
+			obj_line += " · [ENERGY ACCEL]"
 		if level.has_boss():
 			var boss := level.get_boss_data()
 			if boss != null:
@@ -251,18 +266,21 @@ func _update_selected_info() -> void:
 			obj_line += " · [POWER-UPS ACTIVE]"
 		_selected_objective_label.text = obj_line
 	if _selected_best_label != null:
-		var best := _campaign_manager.get_best_score(level.level_id)
-		if best.is_empty():
-			_selected_best_label.text = "STATUS: READY TO PLAY" if unlocked else "STATUS: LOCKED"
+		if level.is_placeholder:
+			_selected_best_label.text = "STATUS: PLANNED (COMING SOON)"
 		else:
-			var bonus_tag := " · BONUS MASTERED" if _campaign_manager.has_bonus_completed(level.level_id) else ""
-			_selected_best_label.text = "CLEARED · BEST %d - %d%s" % [
-				int(best.get("player_score", 0)),
-				int(best.get("ai_score", 0)),
-				bonus_tag,
-			]
+			var best := _campaign_manager.get_best_score(level.level_id)
+			if best.is_empty():
+				_selected_best_label.text = "STATUS: READY TO PLAY" if playable else "STATUS: LOCKED"
+			else:
+				var bonus_tag := " · BONUS MASTERED" if _campaign_manager.has_bonus_completed(level.level_id) else ""
+				_selected_best_label.text = "CLEARED · BEST %d - %d%s" % [
+					int(best.get("player_score", 0)),
+					int(best.get("ai_score", 0)),
+					bonus_tag,
+				]
 	if _play_level_button != null:
-		_play_level_button.disabled = not unlocked
+		_play_level_button.disabled = not playable
 
 
 func _clear_level_buttons() -> void:

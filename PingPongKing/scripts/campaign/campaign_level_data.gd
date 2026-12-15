@@ -32,6 +32,7 @@ enum ObjectiveType {
 @export var objective_data: CampaignObjectiveData
 @export var opponent_config: Dictionary = {}
 @export var powerup_config: Dictionary = {}
+@export var rally_acceleration_config: Dictionary = {}
 @export var boss_id: String = ""
 @export var required_level_ids: Array[String] = []
 @export var is_placeholder: bool = false
@@ -106,6 +107,23 @@ func is_powerups_enabled() -> bool:
 	return bool(powerup_config.get("enabled", false))
 
 
+func get_rally_acceleration_config() -> Dictionary:
+	var enabled := bool(rally_acceleration_config.get("enabled", false))
+	return {
+		"enabled": enabled,
+		"start_delay_seconds": clampf(float(rally_acceleration_config.get("start_delay_seconds", 0.65)), 0.0, 5.0),
+		"accel_per_second": clampf(float(rally_acceleration_config.get("accel_per_second", 0.045 if enabled else 0.0)), 0.0, 0.25),
+		"max_multiplier": clampf(float(rally_acceleration_config.get("max_multiplier", 1.45 if enabled else 1.0)), 1.0, 1.85),
+		"max_speed_cap": clampf(float(rally_acceleration_config.get("max_speed_cap", 390.0)), 180.0, 480.0),
+		"primary_color": rally_acceleration_config.get("primary_color", Color(1.0, 0.88, 0.16, 1.0)),
+		"secondary_color": rally_acceleration_config.get("secondary_color", Color(0.18, 0.92, 1.0, 1.0)),
+	}
+
+
+func has_rally_acceleration() -> bool:
+	return bool(rally_acceleration_config.get("enabled", false))
+
+
 func has_boss() -> bool:
 	return not boss_id.is_empty()
 
@@ -138,6 +156,7 @@ func get_gameplay_config() -> Dictionary:
 		"objective_config": objective_config.duplicate(true),
 		"objective_data": obj.to_dict() if obj != null else {},
 		"powerup_config": get_powerup_config(),
+		"rally_acceleration_config": get_rally_acceleration_config(),
 	}
 
 

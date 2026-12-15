@@ -50,6 +50,8 @@ static func draw_background_layer(
 		"sanctum_core":
 			_draw_metallic_deck_plates(canvas, arena_rect, hull, accent_a, 0.34)
 			canvas.draw_rect(Rect2(arena_rect.position.x + 14.0, arena_rect.position.y + 14.0, arena_rect.size.x - 28.0, arena_rect.size.y - 28.0), Color(accent_a.r, accent_a.g, accent_a.b, 0.18), false, 2.0)
+		"power_plant":
+			_draw_power_plant_deck(canvas, arena_rect, hull, accent_a, accent_b, quality_tier)
 		_:
 			_draw_metallic_deck_plates(canvas, arena_rect, hull, accent_a, 0.24)
 
@@ -100,6 +102,16 @@ static func draw_decorations(
 				_draw_bridge_consoles(canvas, arena_rect, hull, accent_a, accent_b, anim_time)
 			"alien_throne_dais":
 				_draw_alien_throne_dais(canvas, arena_rect, hull, accent_a, accent_b, anim_time)
+			"power_generators":
+				_draw_power_generators(canvas, arena_rect, hull, accent_a, accent_b, anim_time, obj, quality_tier)
+			"power_conduits":
+				_draw_power_conduits(canvas, arena_rect, hull, accent_a, accent_b, anim_time, obj, quality_tier)
+			"tesla_coils":
+				_draw_tesla_coils(canvas, arena_rect, hull, accent_a, accent_b, anim_time, quality_tier)
+			"warning_beacons":
+				_draw_warning_beacons(canvas, arena_rect, hull, accent_a, accent_b, anim_time, obj)
+			"voltberus_chamber":
+				_draw_voltberus_chamber(canvas, arena_rect, hull, accent_a, accent_b, anim_time, quality_tier)
 
 
 static func draw_lighting_layer(
@@ -492,3 +504,160 @@ static func _draw_alien_throne_dais(canvas: CanvasItem, r: Rect2, hull: Color, a
 	canvas.draw_circle(center, 96.0, Color(hull.r, hull.g, hull.b, 0.45))
 	var inner_pulse := 0.22 + 0.08 * sin(anim_time * 2.2)
 	canvas.draw_circle(center, 34.0, Color(accent_b.r, accent_b.g, accent_b.b, inner_pulse))
+
+
+static func _draw_power_plant_deck(
+	canvas: CanvasItem,
+	r: Rect2,
+	hull: Color,
+	accent_a: Color,
+	accent_b: Color,
+	quality_tier: int
+) -> void:
+	_draw_metallic_deck_plates(canvas, r, hull, accent_a, 0.34)
+	var bus_col := Color(accent_b.r, accent_b.g, accent_b.b, 0.12)
+	var rib_col := Color(hull.r * 1.25, hull.g * 1.25, hull.b * 1.25, 0.42)
+	var step_y := 72 if quality_tier == WorldThemeData.QualityTier.REDUCED else 48
+	for y_line in range(int(r.position.y) + 28, int(r.end.y) - 20, step_y):
+		canvas.draw_line(Vector2(r.position.x + 12.0, float(y_line)), Vector2(r.end.x - 12.0, float(y_line)), rib_col, 1.0)
+	canvas.draw_rect(Rect2(r.position.x + 10.0, r.position.y + 10.0, r.size.x - 20.0, r.size.y - 20.0), bus_col, false, 1.5)
+
+
+static func _draw_power_generators(
+	canvas: CanvasItem,
+	r: Rect2,
+	hull: Color,
+	accent_a: Color,
+	accent_b: Color,
+	anim_time: float,
+	obj: Dictionary,
+	quality_tier: int
+) -> void:
+	var pulse_rate := float(obj.get("pulse_rate", 2.0))
+	var active_alpha := float(obj.get("glow_alpha", 0.32))
+	var dim_mode := bool(obj.get("brownout", false))
+	var turbine_centers := [
+		Vector2(r.position.x + 68.0, r.position.y + 74.0),
+		Vector2(r.end.x - 68.0, r.position.y + 74.0),
+		Vector2(r.position.x + 68.0, r.end.y - 74.0),
+		Vector2(r.end.x - 68.0, r.end.y - 74.0),
+	]
+	for idx in range(turbine_centers.size()):
+		var c: Vector2 = turbine_centers[idx]
+		var box := Rect2(c.x - 36.0, c.y - 24.0, 72.0, 48.0)
+		canvas.draw_rect(box, Color(hull.r, hull.g, hull.b, 0.56))
+		canvas.draw_rect(box, Color(accent_b.r, accent_b.g, accent_b.b, 0.22), false, 1.5)
+		var phase := 0.5 + 0.5 * sin(anim_time * pulse_rate + float(idx) * 0.9)
+		if dim_mode and idx % 2 == 1:
+			phase *= 0.25
+		canvas.draw_circle(c, 16.0, Color(hull.r * 1.25, hull.g * 1.25, hull.b * 1.25, 0.72))
+		canvas.draw_arc(c, 15.0, 0.0, TAU, 16 if quality_tier == WorldThemeData.QualityTier.REDUCED else 24, Color(accent_a.r, accent_a.g, accent_a.b, active_alpha * (0.55 + 0.45 * phase)), 2.0)
+		canvas.draw_circle(c, 5.5, Color(accent_b.r, accent_b.g, accent_b.b, active_alpha * (0.6 + 0.4 * phase)))
+
+
+static func _draw_power_conduits(
+	canvas: CanvasItem,
+	r: Rect2,
+	hull: Color,
+	accent_a: Color,
+	accent_b: Color,
+	anim_time: float,
+	obj: Dictionary,
+	quality_tier: int
+) -> void:
+	var cy := r.get_center().y
+	var damaged := bool(obj.get("damaged", false))
+	var pipe_hull := Color(hull.r * 1.2, hull.g * 1.2, hull.b * 1.2, 0.68)
+	var bus_ys := [r.position.y + 44.0, cy - 110.0, cy + 110.0, r.end.y - 44.0]
+	for i in range(bus_ys.size()):
+		var py: float = bus_ys[i]
+		var col := accent_a if i % 2 == 0 else accent_b
+		if damaged and i == 1:
+			# Split conduit gap representing broken industrial line.
+			canvas.draw_rect(Rect2(r.position.x + 14.0, py - 5.0, r.size.x * 0.36, 10.0), pipe_hull)
+			canvas.draw_rect(Rect2(r.end.x - 14.0 - r.size.x * 0.36, py - 5.0, r.size.x * 0.36, 10.0), pipe_hull)
+			canvas.draw_rect(Rect2(r.position.x + 18.0, py - 2.0, r.size.x * 0.34, 4.0), Color(col.r, col.g, col.b, 0.30))
+			canvas.draw_rect(Rect2(r.end.x - 18.0 - r.size.x * 0.34, py - 2.0, r.size.x * 0.34, 4.0), Color(col.r, col.g, col.b, 0.30))
+		else:
+			canvas.draw_rect(Rect2(r.position.x + 14.0, py - 5.0, r.size.x - 28.0, 10.0), pipe_hull)
+			canvas.draw_rect(Rect2(r.position.x + 18.0, py - 2.0, r.size.x - 36.0, 4.0), Color(col.r, col.g, col.b, 0.26))
+			if quality_tier != WorldThemeData.QualityTier.REDUCED:
+				var travel := fmod(anim_time * (110.0 + float(i) * 20.0) + float(i) * 60.0, maxf(r.size.x - 52.0, 16.0))
+				var px := r.position.x + 20.0 + travel if i % 2 == 0 else r.end.x - 34.0 - travel
+				canvas.draw_rect(Rect2(px, py - 2.5, 14.0, 5.0), Color(col.r, col.g, col.b, 0.52))
+
+
+static func _draw_tesla_coils(
+	canvas: CanvasItem,
+	r: Rect2,
+	hull: Color,
+	accent_a: Color,
+	accent_b: Color,
+	anim_time: float,
+	quality_tier: int
+) -> void:
+	var pylons := [
+		Vector2(r.position.x + 36.0, r.position.y + 38.0),
+		Vector2(r.end.x - 36.0, r.position.y + 38.0),
+		Vector2(r.position.x + 36.0, r.end.y - 38.0),
+		Vector2(r.end.x - 36.0, r.end.y - 38.0),
+	]
+	var pulse := 0.5 + 0.5 * sin(anim_time * 3.4)
+	var arc_pts := 12 if quality_tier == WorldThemeData.QualityTier.REDUCED else 20
+	for idx in range(pylons.size()):
+		var p: Vector2 = pylons[idx]
+		canvas.draw_circle(p, 16.0, Color(hull.r * 1.25, hull.g * 1.25, hull.b * 1.25, 0.72))
+		canvas.draw_arc(p, 20.0 + pulse * 3.0, 0.0, TAU, arc_pts, Color(accent_b.r, accent_b.g, accent_b.b, 0.24 + 0.14 * pulse), 1.6)
+		canvas.draw_circle(p, 7.0, Color(accent_a.r, accent_a.g, accent_a.b, 0.36 + 0.18 * pulse))
+
+	# Subtle cross-pylon arc line at top and bottom perimeter, safely behind gameplay edges.
+	if quality_tier != WorldThemeData.QualityTier.REDUCED:
+		var shimmer := 0.14 + 0.12 * pulse
+		canvas.draw_line(pylons[0], pylons[1], Color(accent_a.r, accent_a.g, accent_a.b, shimmer), 1.5)
+		canvas.draw_line(pylons[2], pylons[3], Color(accent_b.r, accent_b.g, accent_b.b, shimmer), 1.5)
+
+
+static func _draw_warning_beacons(
+	canvas: CanvasItem,
+	r: Rect2,
+	hull: Color,
+	accent_a: Color,
+	accent_b: Color,
+	anim_time: float,
+	obj: Dictionary
+) -> void:
+	var strobe_speed := float(obj.get("strobe_speed", 2.4))
+	var step_active := int(floor(anim_time * strobe_speed)) % 2 == 0
+	for sx in range(int(r.position.x) + 18, int(r.end.x) - 20, 26):
+		canvas.draw_rect(Rect2(float(sx), r.position.y + 3.0, 14.0, 4.0), Color(hull.r * 1.2, hull.g * 1.2, hull.b * 1.2, 0.7))
+		canvas.draw_rect(Rect2(float(sx), r.end.y - 7.0, 14.0, 4.0), Color(hull.r * 1.2, hull.g * 1.2, hull.b * 1.2, 0.7))
+		var col := accent_a if ((sx / 26) % 2 == 0) == step_active else accent_b
+		canvas.draw_rect(Rect2(float(sx) + 2.0, r.position.y + 3.0, 10.0, 3.0), Color(col.r, col.g, col.b, 0.38))
+		canvas.draw_rect(Rect2(float(sx) + 2.0, r.end.y - 6.0, 10.0, 3.0), Color(col.r, col.g, col.b, 0.38))
+
+
+static func _draw_voltberus_chamber(
+	canvas: CanvasItem,
+	r: Rect2,
+	hull: Color,
+	accent_a: Color,
+	accent_b: Color,
+	anim_time: float,
+	quality_tier: int
+) -> void:
+	var center := r.get_center()
+	var pulse := 0.5 + 0.5 * sin(anim_time * 2.8)
+	# Three-headed guardian containment dais framing AI side cleanly without crossing center path harshly.
+	var head_ys := [center.y - 118.0, center.y, center.y + 118.0]
+	var right_wall_x := r.end.x - 42.0
+	for i in range(head_ys.size()):
+		var node_pos := Vector2(right_wall_x, head_ys[i])
+		canvas.draw_line(center, node_pos, Color(hull.r * 1.3, hull.g * 1.3, hull.b * 1.3, 0.55), 6.0)
+		canvas.draw_line(center, node_pos, Color(accent_a.r, accent_a.g, accent_a.b, 0.22 + 0.12 * pulse), 2.0)
+		canvas.draw_circle(node_pos, 18.0, Color(hull.r, hull.g, hull.b, 0.72))
+		canvas.draw_arc(node_pos, 20.0, 0.0, TAU, 16 if quality_tier == WorldThemeData.QualityTier.REDUCED else 24, Color(accent_b.r, accent_b.g, accent_b.b, 0.35), 2.0)
+		canvas.draw_circle(node_pos, 7.0, Color(accent_a.r, accent_a.g, accent_a.b, 0.42 + 0.16 * pulse))
+
+	canvas.draw_circle(center, 78.0, Color(hull.r, hull.g, hull.b, 0.40))
+	canvas.draw_arc(center, 66.0 + pulse * 4.0, 0.0, TAU, 20 if quality_tier == WorldThemeData.QualityTier.REDUCED else 32, Color(accent_a.r, accent_a.g, accent_a.b, 0.28), 3.0)
+	canvas.draw_circle(center, 22.0, Color(accent_b.r, accent_b.g, accent_b.b, 0.18 + 0.08 * pulse))

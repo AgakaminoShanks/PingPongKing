@@ -129,7 +129,7 @@ func show_quick_match() -> void:
 func show_campaign_match(level_id: String) -> bool:
 	_ensure_campaign_manager()
 	var level := _campaign_manager.get_level(level_id)
-	if level == null or not _campaign_manager.is_world_unlocked(level.world_id) or not _campaign_manager.is_level_unlocked(level_id):
+	if level == null or level.is_placeholder or not _campaign_manager.is_world_unlocked(level.world_id) or not _campaign_manager.is_level_unlocked(level_id):
 		return false
 	if _is_transitioning or _active_screen_type == ScreenType.PONG_MATCH:
 		return false
@@ -278,6 +278,10 @@ func _on_campaign_match_completed(_world_id: String, level_id: String, player_wo
 	if not bool(report.get("level_cleared", player_won)):
 		return
 	var completion_res := _campaign_manager.record_level_completion(level_id, player_score, ai_score, report)
+	var unlocked_lvl_id := str(completion_res.get("newly_unlocked_level_id", ""))
+	if not unlocked_lvl_id.is_empty():
+		var unlocked_lvl := _campaign_manager.get_level(unlocked_lvl_id)
+		completion_res["newly_unlocked_is_planned"] = unlocked_lvl != null and unlocked_lvl.is_placeholder
 	if match_ctrl != null:
 		match_ctrl.apply_campaign_completion_result(completion_res)
 

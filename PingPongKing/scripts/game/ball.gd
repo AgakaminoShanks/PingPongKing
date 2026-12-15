@@ -38,11 +38,44 @@ var _energy_ball_enabled: bool = false
 var _energy_hit_bonus: float = 0.0
 var _energy_color: Color = Color(0.85098, 0.27451, 0.937255, 1)
 var _base_visual_color: Color = Color(0.980392, 0.8, 0.0823529, 1)
+var _rally_accel_enabled: bool = false
+var _rally_accel_start_delay: float = 0.65
+var _rally_accel_rate: float = 0.045
+var _rally_accel_max_multiplier: float = 1.45
+var _rally_accel_max_speed_cap: float = 390.0
+var _rally_accel_elapsed: float = 0.0
+var _rally_accel_multiplier: float = 1.0
+var _rally_accel_color: Color = Color(1.0, 0.88, 0.16, 1.0)
+var _rally_accel_secondary_color: Color = Color(0.18, 0.92, 1.0, 1.0)
 
 
 func configure(arena: Arena) -> void:
 	_arena = arena
 	reset_to_center()
+
+
+func configure_rally_acceleration(cfg: Dictionary) -> void:
+	_rally_accel_enabled = bool(cfg.get("enabled", false))
+	_rally_accel_start_delay = clampf(float(cfg.get("start_delay_seconds", 0.65)), 0.0, 5.0)
+	_rally_accel_rate = clampf(float(cfg.get("accel_per_second", 0.045 if _rally_accel_enabled else 0.0)), 0.0, 0.25)
+	_rally_accel_max_multiplier = clampf(float(cfg.get("max_multiplier", 1.45 if _rally_accel_enabled else 1.0)), 1.0, 1.85)
+	_rally_accel_max_speed_cap = clampf(float(cfg.get("max_speed_cap", 390.0)), 180.0, 480.0)
+	var p_col: Variant = cfg.get("primary_color", Color(1.0, 0.88, 0.16, 1.0))
+	_rally_accel_color = p_col as Color if p_col is Color else Color(1.0, 0.88, 0.16, 1.0)
+	var s_col: Variant = cfg.get("secondary_color", Color(0.18, 0.92, 1.0, 1.0))
+	_rally_accel_secondary_color = s_col as Color if s_col is Color else Color(0.18, 0.92, 1.0, 1.0)
+	reset_rally_acceleration_state()
+
+
+func reset_rally_acceleration_state() -> void:
+	_rally_accel_elapsed = 0.0
+	_rally_accel_multiplier = 1.0
+	if not (_boss_ball_trail_enabled and _boss_ball_speed_multiplier > 1.01):
+		_trail_points.clear()
+	_sync_ball_visual()
+	if _active:
+		velocity = _direction * get_effective_speed()
+	queue_redraw()
 
 
 func reset_to_center() -> void:
@@ -56,6 +89,7 @@ func reset_to_center() -> void:
 	_has_previous_position = false
 	_trail_points.clear()
 	reset_boss_ball_modifier()
+	reset_rally_acceleration_state()
 
 
 func set_active(enabled: bool) -> void:
@@ -78,20 +112,49 @@ func get_base_speed() -> float:
 	return _current_speed
 
 
+func is_rally_acceleration_enabled() -> bool:
+	return _rally_accel_enabled
+
+
+func get_rally_acceleration_elapsed() -> float:
+	return _rally_accel_elapsed
+
+
+func get_rally_acceleration_multiplier() -> float:
+	return _rally_accel_multiplier
+
+
+func get_rally_acceleration_speed_cap() -> float:
+	return _rally_accel_max_speed_cap
+
+
+func get_rally_acceleration_intensity() -> float:
+	if not _rally_accel_enabled or _rally_accel_max_multiplier <= 1.001:
+		return 0.0
+	return clampf((_rally_accel_multiplier - 1.0) / (_rally_accel_max_multiplier - 1.0), 0.0, 1.0)
+
+
+func _get_ramped_base_speed() -> float:
+	if not _rally_accel_enabled:
+		return _current_speed
+	var cap := maxf(_rally_accel_max_speed_cap, starting_speed)
+	return minf(_current_speed * _rally_accel_multiplier, cap)
+
+
 func get_effective_speed_ceiling() -> float:
 	var raw_cap := max_speed * maxf(_speed_multiplier, 1.0) * maxf(_boss_ball_speed_multiplier, 1.0)
 	return minf(raw_cap, max_speed * BOSS_SPEED_CEILING_MULTIPLIER)
 
 
 func get_effective_speed() -> float:
-	var unclipped := _current_speed * _speed_multiplier * _boss_zone_speed_multiplier * _boss_ball_speed_multiplier
+	var unclipped := _get_ramped_base_speed() * _speed_multiplier * _boss_zone_speed_multiplier * _boss_ball_speed_multiplier
 	return minf(unclipped, get_effective_speed_ceiling())
 
 
 func is_boss_ball_speed_ceiling_reached() -> bool:
 	if _boss_ball_speed_multiplier <= 1.01:
 		return false
-	var unclipped := _current_speed * _speed_multiplier * _boss_zone_speed_multiplier * _boss_ball_speed_multiplier
+	var unclipped := _get_ramped_base_speed() * _speed_multiplier * _boss_zone_speed_multiplier * _boss_ball_speed_multiplier
 	return unclipped > get_effective_speed_ceiling() + 0.01
 
 
@@ -244,6 +307,9 @@ func _sync_ball_visual() -> void:
 			visual.color = _energy_color
 		elif not _boss_ball_modifier_id.is_empty() and _boss_ball_speed_multiplier > 1.01:
 			visual.color = _boss_ball_modifier_color
+		elif _rally_accel_enabled and _rally_accel_multiplier > 1.01:
+			var intensity := get_rally_acceleration_intensity()
+			visual.color = _base_visual_color.lerp(_rally_accel_color, 0.25 + 0.55 * intensity)
 		else:
 			visual.color = _base_visual_color
 
@@ -259,6 +325,20 @@ func _draw() -> void:
 				draw_line(p0, p1, Color(0.96, 0.99, 1.0, 0.65 * t0), 2.0 * t0)
 		draw_circle(Vector2.ZERO, ball_radius + 4.5, Color(_boss_ball_modifier_color.r, _boss_ball_modifier_color.g, _boss_ball_modifier_color.b, 0.28))
 		draw_arc(Vector2.ZERO, ball_radius + 3.2, 0.0, TAU, 16, Color(0.96, 0.99, 1.0, 0.92), 1.6)
+	else:
+		var ramp_intensity := get_rally_acceleration_intensity()
+		if _rally_accel_enabled and ramp_intensity > 0.02:
+			if not _reduced_effects and _trail_points.size() >= 2:
+				for i in range(_trail_points.size() - 1):
+					var t0 := float(i + 1) / float(_trail_points.size())
+					var p0 := to_local(_trail_points[i])
+					var p1 := to_local(_trail_points[i + 1])
+					draw_line(p0, p1, Color(_rally_accel_color.r, _rally_accel_color.g, _rally_accel_color.b, (0.18 + 0.34 * ramp_intensity) * t0), (2.2 + 2.4 * ramp_intensity) * t0)
+					draw_line(p0, p1, Color(_rally_accel_secondary_color.r, _rally_accel_secondary_color.g, _rally_accel_secondary_color.b, (0.14 + 0.36 * ramp_intensity) * t0), (1.0 + 1.1 * ramp_intensity) * t0)
+			var aura_alpha := (0.10 + 0.16 * ramp_intensity) * (0.65 if _reduced_effects else 1.0)
+			draw_circle(Vector2.ZERO, ball_radius + 2.2 + 2.2 * ramp_intensity, Color(_rally_accel_color.r, _rally_accel_color.g, _rally_accel_color.b, aura_alpha))
+			if not _reduced_effects:
+				draw_arc(Vector2.ZERO, ball_radius + 1.8 + 1.6 * ramp_intensity, 0.0, TAU, 16, Color(_rally_accel_secondary_color.r, _rally_accel_secondary_color.g, _rally_accel_secondary_color.b, 0.22 + 0.45 * ramp_intensity), 1.2)
 	if _is_grounded_return:
 		draw_arc(Vector2.ZERO, ball_radius + 2.4, 0.0, TAU, 12, Color(0.18, 0.92, 1.0, 0.85), 1.4)
 	if _boss_zone_speed_multiplier < 0.99:
@@ -300,6 +380,7 @@ func launch_serve(horizontal_dir: int, angle_sign: float = 1.0) -> void:
 	_current_speed = starting_speed
 	_is_grounded_return = false
 	_trail_points.clear()
+	reset_rally_acceleration_state()
 	_previous_position = global_position
 	_has_previous_position = true
 	velocity = _direction * get_effective_speed()
@@ -335,6 +416,14 @@ func _physics_process(delta: float) -> void:
 	_previous_position = global_position
 	_has_previous_position = true
 
+	if _rally_accel_enabled:
+		_rally_accel_elapsed += maxf(delta, 0.0)
+		var active_ramp_time := maxf(_rally_accel_elapsed - _rally_accel_start_delay, 0.0)
+		var target_mult := clampf(1.0 + active_ramp_time * _rally_accel_rate, 1.0, _rally_accel_max_multiplier)
+		if not is_equal_approx(target_mult, _rally_accel_multiplier):
+			_rally_accel_multiplier = target_mult
+			_sync_ball_visual()
+
 	var eff_speed := get_effective_speed()
 	var travel_distance := eff_speed * delta
 	var max_step := maxf(ball_radius * 0.9, 1.0)
@@ -350,10 +439,16 @@ func _physics_process(delta: float) -> void:
 	_enforce_vertical_arena_bounds()
 	velocity = _direction * get_effective_speed()
 
-	if _boss_ball_trail_enabled and _boss_ball_speed_multiplier > 1.01 and not _reduced_effects:
+	var show_electric_trail := (
+		(_boss_ball_trail_enabled and _boss_ball_speed_multiplier > 1.01)
+		or (_rally_accel_enabled and get_rally_acceleration_intensity() > 0.05)
+	)
+	if show_electric_trail and not _reduced_effects:
 		_trail_points.append(global_position)
 		if _trail_points.size() > MAX_TRAIL_POINTS:
 			_trail_points.remove_at(0)
+		queue_redraw()
+	elif _rally_accel_enabled and get_rally_acceleration_intensity() > 0.02:
 		queue_redraw()
 
 

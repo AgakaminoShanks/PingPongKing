@@ -120,11 +120,12 @@ func _test_voltberus_and_electric_rail_data_contracts() -> bool:
 		push_error("BossData serialization round-trip failed for VOLTBERUS / electric_rail.")
 		return false
 
-	# Ensure World 2 campaign progression remains placeholder until Stage 4F-6.
+	# Verify World 2 is registered (Stage 4F-5A) while w2_l10 remains planned until Stage 4F-6.
 	var cmp_mgr := CampaignManager.new(TEST_SAVE_PATH)
 	var world_2 := cmp_mgr.get_world("world_02")
-	if world_2 == null or not world_2.is_placeholder:
-		push_error("World 2 must remain marked placeholder in CampaignCatalog during Stage 4F-2.")
+	var w2_l10 := cmp_mgr.get_level("w2_l10")
+	if world_2 == null or world_2.is_placeholder or w2_l10 == null or not w2_l10.is_placeholder or w2_l10.boss_id != "voltberus":
+		push_error("Expected World 2 active with w2_l10 (VOLTBERUS) still planned until Stage 4F-6.")
 		return false
 
 	return true

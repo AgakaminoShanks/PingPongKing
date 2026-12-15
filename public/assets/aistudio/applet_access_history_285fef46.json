@@ -1,0 +1,14 @@
+{
+  "applets": [{
+    "lastAccessTime": "2026-12-15T19:50:35.723061Z",
+    "firstAccessTime": "2026-12-15T19:06:59.181751Z",
+    "source": {
+      "sourceType": "SPANNER",
+      "spanner": {
+        "id": "d5ca0b04-5867-450f-b3ae-561bb4a865ac"
+      }
+    },
+    "name": "Untitled",
+    "runtimeType": 1
+  }]
+}

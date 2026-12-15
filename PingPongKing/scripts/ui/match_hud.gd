@@ -358,10 +358,14 @@ func set_campaign_result_details(objective_report: Dictionary, completion_result
 			lines.append("BONUS: %s (%s)" % [bonus_desc.to_upper(), "MASTERED!" if bonus_completed else "MISSED"])
 		var next_world := str(completion_result.get("newly_unlocked_world_id", ""))
 		var next_level := str(completion_result.get("newly_unlocked_level_id", ""))
+		var next_is_planned := bool(completion_result.get("newly_unlocked_is_planned", false))
 		if not next_world.is_empty():
 			lines.append("NEXT WORLD UNLOCKED!")
 		elif not next_level.is_empty():
-			lines.append("UNLOCKED: %s" % next_level.to_upper().replace("_", "-"))
+			if next_is_planned:
+				lines.append("NEXT STAGE (%s): PLANNED" % next_level.to_upper().replace("_", "-"))
+			else:
+				lines.append("UNLOCKED: %s" % next_level.to_upper().replace("_", "-"))
 		_result_objective_label.add_theme_color_override("font_color", Color(0.203922, 0.827451, 0.6, 1))
 	else:
 		if _result_title_label != null:
