@@ -127,15 +127,34 @@ func has_rally_acceleration() -> bool:
 
 func get_environment_mechanic_config() -> Dictionary:
 	var enabled := bool(environment_mechanic_config.get("enabled", false))
+	var hazard_type := str(environment_mechanic_config.get("hazard_type", "power_grid_surge" if enabled else ""))
+	var active_dur := maxf(float(environment_mechanic_config.get("active_duration", environment_mechanic_config.get("surge_duration", 2.5))), 0.2)
+	var default_mult := 1.0 if hazard_type == "arc_discharge" else (1.15 if enabled else 1.0)
+	var raw_size: Variant = environment_mechanic_config.get("zone_size", Vector2(88.0, 116.0))
+	var zone_size: Vector2 = raw_size as Vector2 if raw_size is Vector2 else Vector2(88.0, 116.0)
+	var raw_offsets: Variant = environment_mechanic_config.get("zone_y_offsets", [-110.0, 110.0])
+	var y_offsets: Array = []
+	if raw_offsets is Array:
+		for item in (raw_offsets as Array):
+			y_offsets.append(float(item))
+	if y_offsets.is_empty():
+		y_offsets = [-110.0, 110.0]
 	return {
 		"enabled": enabled,
-		"hazard_type": str(environment_mechanic_config.get("hazard_type", "power_grid_surge" if enabled else "")),
-		"display_name": str(environment_mechanic_config.get("display_name", "POWER GRID SURGE")),
+		"hazard_type": hazard_type,
+		"display_name": str(environment_mechanic_config.get("display_name", "ARC DISCHARGE" if hazard_type == "arc_discharge" else "POWER GRID SURGE")),
 		"initial_delay": maxf(float(environment_mechanic_config.get("initial_delay", 8.0)), 0.5),
 		"warning_duration": maxf(float(environment_mechanic_config.get("warning_duration", 1.5)), 0.2),
-		"surge_duration": maxf(float(environment_mechanic_config.get("surge_duration", 2.5)), 0.2),
+		"active_duration": active_dur,
+		"surge_duration": active_dur,
 		"recovery_duration": maxf(float(environment_mechanic_config.get("recovery_duration", 7.0)), 0.5),
-		"ball_speed_multiplier": clampf(float(environment_mechanic_config.get("ball_speed_multiplier", 1.15 if enabled else 1.0)), 0.5, 1.75),
+		"ball_speed_multiplier": clampf(float(environment_mechanic_config.get("ball_speed_multiplier", default_mult)), 0.5, 1.75),
+		"zone_size": zone_size,
+		"zone_rel_x": clampf(float(environment_mechanic_config.get("zone_rel_x", 0.50)), 0.25, 0.75),
+		"zone_y_offsets": y_offsets,
+		"deflection_base_deg": clampf(float(environment_mechanic_config.get("deflection_base_deg", 24.0)), 5.0, 40.0),
+		"deflection_offset_deg": clampf(float(environment_mechanic_config.get("deflection_offset_deg", 10.0)), 0.0, 20.0),
+		"max_deflection_angle_deg": clampf(float(environment_mechanic_config.get("max_deflection_angle_deg", 50.0)), 20.0, 56.0),
 		"primary_color": environment_mechanic_config.get("primary_color", Color(1.0, 0.88, 0.16, 1.0)),
 		"secondary_color": environment_mechanic_config.get("secondary_color", Color(0.18, 0.92, 1.0, 1.0)),
 	}

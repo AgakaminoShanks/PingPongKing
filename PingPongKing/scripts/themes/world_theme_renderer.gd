@@ -21,11 +21,13 @@ var _decorations: Array = []
 var _boss_profile: Dictionary = {}
 var _hazard_visual_state: Dictionary = {
 	"enabled": false,
+	"hazard_type": "",
 	"state_name": "NORMAL",
 	"intensity": 0.0,
 	"primary_color": Color(1.0, 0.88, 0.16, 1.0),
 	"secondary_color": Color(0.18, 0.92, 1.0, 1.0),
 	"time_left": 0.0,
+	"zone_rect": Rect2(),
 }
 
 var _effects: WorldThemeEffects = WorldThemeEffects.new()
@@ -154,19 +156,23 @@ func set_hazard_visual_state(
 	intensity: float,
 	primary_col: Color = Color(1.0, 0.88, 0.16, 1.0),
 	secondary_col: Color = Color(0.18, 0.92, 1.0, 1.0),
-	time_left: float = 0.0
+	time_left: float = 0.0,
+	hazard_type: String = "",
+	zone_rect: Rect2 = Rect2()
 ) -> void:
 	var prev_state := str(_hazard_visual_state.get("state_name", "NORMAL"))
 	var prev_enabled := bool(_hazard_visual_state.get("enabled", false))
 	_hazard_visual_state = {
 		"enabled": true,
+		"hazard_type": hazard_type,
 		"state_name": state_name,
 		"intensity": clampf(intensity, 0.0, 1.0),
 		"primary_color": primary_col,
 		"secondary_color": secondary_col,
 		"time_left": maxf(time_left, 0.0),
+		"zone_rect": zone_rect,
 	}
-	var animating_hazard := state_name in ["WARNING", "SURGE"] and _quality_mode != WorldThemeData.QualityTier.REDUCED
+	var animating_hazard := state_name in ["WARNING", "SURGE", "ACTIVE"] and _quality_mode != WorldThemeData.QualityTier.REDUCED
 	if not prev_enabled or prev_state != state_name or animating_hazard:
 		queue_redraw()
 
@@ -174,11 +180,13 @@ func set_hazard_visual_state(
 func clear_hazard_visuals() -> void:
 	_hazard_visual_state = {
 		"enabled": false,
+		"hazard_type": "",
 		"state_name": "NORMAL",
 		"intensity": 0.0,
 		"primary_color": Color(1.0, 0.88, 0.16, 1.0),
 		"secondary_color": Color(0.18, 0.92, 1.0, 1.0),
 		"time_left": 0.0,
+		"zone_rect": Rect2(),
 	}
 	queue_redraw()
 

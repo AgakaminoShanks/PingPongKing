@@ -1,9 +1,10 @@
 extends SceneTree
-## Focused headless verification suite for Stage 4F-5A, 4F-5B & 4F-5C:
+## Focused headless verification suite for Stage 4F-5A, 4F-5B, 4F-5C & 4F-5D:
 ## World 2: THE POWER PLANT — Playable Foundation, 10 Power Plant theme profiles,
-## honest planned-level gating (2-4..2-10), Level 2-1 (COLD START) Rally Acceleration,
-## Level 2-2 (LIVE WIRE) Clean Victory + Power-Ups, and Level 2-3 (POWER SURGE)
-## Timed Victory + Power Grid Surge environmental cycle.
+## honest planned-level gating (2-5..2-10), Level 2-1 (COLD START) Rally Acceleration,
+## Level 2-2 (LIVE WIRE) Clean Victory + Power-Ups, Level 2-3 (POWER SURGE)
+## Timed Victory + Power Grid Surge cycle, and Level 2-4 (CONDUIT BREAK)
+## Arc Discharge deflection hazard.
 ## Run with: godot --headless --path . --script res://tests/test_world_2.gd
 
 const MAIN_SCENE_PATH := "res://scenes/main/main.tscn"
@@ -27,10 +28,11 @@ func _run_all_tests() -> void:
 		and _test_rally_accel_pause_restart_end_composition_and_isolation()
 		and _test_level_2_2_live_wire_gameplay_powerups_and_objective()
 		and _test_level_2_3_power_surge_cycle_pause_cleanup_and_compat()
+		and _test_level_2_4_conduit_break_arc_discharge_and_compat()
 	)
 	_cleanup_save_files()
 	if passed:
-		print("All Stage 4F-5A, 4F-5B & 4F-5C World 2 Power Plant, Cold Start, Live Wire & Power Surge tests passed.")
+		print("All Stage 4F-5A, 4F-5B, 4F-5C & 4F-5D World 2 Power Plant, Cold Start, Live Wire, Power Surge & Conduit Break tests passed.")
 	quit(0 if passed else 1)
 
 
@@ -148,9 +150,48 @@ func _test_world2_catalog_and_planned_levels() -> bool:
 			):
 				push_error("Level 2-3 power_grid_surge config mismatch: %s" % str(l3_env))
 				return false
+		elif idx == 3:
+			if lvl.is_placeholder or lvl.has_rally_acceleration() or lvl.is_powerups_enabled() or not lvl.has_environment_mechanic():
+				push_error("Level 2-4 (CONDUIT BREAK) must be playable, enable environment mechanic, and leave rally acceleration/power-ups off.")
+				return false
+			if lvl.get_opponent_name() != "ARC BREAKER" or lvl.target_score != 5 or lvl.difficulty != 6:
+				push_error("Level 2-4 (CONDUIT BREAK) identity/target_score/difficulty mismatch.")
+				return false
+			var l4_gp := lvl.get_gameplay_config()
+			if (
+				not is_equal_approx(float(l4_gp["ai_max_speed"]), 220.0)
+				or not is_equal_approx(float(l4_gp["ai_reaction_smoothing"]), 9.8)
+				or not is_equal_approx(float(l4_gp["ai_dead_zone"]), 8.5)
+				or not is_equal_approx(float(l4_gp["ai_reaction_delay"]), 0.04)
+				or not is_equal_approx(float(l4_gp["ai_prediction_accuracy"]), 0.40)
+				or not is_equal_approx(float(l4_gp["ai_mistake_probability"]), 0.05)
+				or not is_equal_approx(float(l4_gp["ball_starting_speed"]), 226.0)
+				or not is_equal_approx(float(l4_gp["ball_speed_increment"]), 12.0)
+			):
+				push_error("Level 2-4 (CONDUIT BREAK) gameplay tuning mismatch: %s" % str(l4_gp))
+				return false
+			var l4_obj := lvl.get_objective_data()
+			if l4_obj == null or l4_obj.objective_type != CampaignObjectiveData.ObjectiveType.STANDARD_VICTORY:
+				push_error("Level 2-4 (CONDUIT BREAK) must use STANDARD VICTORY.")
+				return false
+			var l4_env := lvl.get_environment_mechanic_config()
+			if (
+				str(l4_env["hazard_type"]) != "arc_discharge"
+				or not is_equal_approx(float(l4_env["initial_delay"]), 9.0)
+				or not is_equal_approx(float(l4_env["warning_duration"]), 1.5)
+				or not is_equal_approx(float(l4_env["active_duration"]), 2.0)
+				or not is_equal_approx(float(l4_env["recovery_duration"]), 7.0)
+				or not is_equal_approx(float(l4_env["ball_speed_multiplier"]), 1.0)
+				or l4_env.get("zone_size", Vector2.ZERO) != Vector2(88.0, 116.0)
+				or not is_equal_approx(float(l4_env["deflection_base_deg"]), 24.0)
+				or not is_equal_approx(float(l4_env["deflection_offset_deg"]), 10.0)
+				or not is_equal_approx(float(l4_env["max_deflection_angle_deg"]), 50.0)
+			):
+				push_error("Level 2-4 arc_discharge config mismatch: %s" % str(l4_env))
+				return false
 		else:
 			if not lvl.is_placeholder:
-				push_error("Planned World 2 level %s must remain is_placeholder == true in Stage 4F-5C." % lvl.level_id)
+				push_error("Planned World 2 level %s must remain is_placeholder == true in Stage 4F-5D." % lvl.level_id)
 				return false
 
 	var l10 := manager.get_level("w2_l10")
@@ -207,9 +248,9 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 	root.add_child(main_node)
 	var nav_mgr: CampaignManager = main_node.configure_campaign_save_path(TEST_COMPAT_SAVE_PATH)
 
-	# Locked w2_l02/w2_l03 (before clearing prerequisites) and planned w2_l04..w2_l10 must not be launchable.
-	if main_node.show_campaign_match("w2_l02") or main_node.show_campaign_match("w2_l03") or main_node.show_campaign_match("w2_l04") or main_node.show_campaign_match("w2_l10"):
-		push_error("Locked w2_l02/w2_l03 and planned w2_l04..w2_l10 must not be launchable through Main.show_campaign_match().")
+	# Locked w2_l02..w2_l04 (before clearing prerequisites) and planned w2_l05..w2_l10 must not be launchable.
+	if main_node.show_campaign_match("w2_l02") or main_node.show_campaign_match("w2_l03") or main_node.show_campaign_match("w2_l04") or main_node.show_campaign_match("w2_l05") or main_node.show_campaign_match("w2_l10"):
+		push_error("Locked w2_l02..w2_l04 and planned w2_l05..w2_l10 must not be launchable through Main.show_campaign_match().")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -234,6 +275,7 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 	var l2_btn := level_select.get_level_button("w2_l02")
 	var l3_btn := level_select.get_level_button("w2_l03")
 	var l4_btn := level_select.get_level_button("w2_l04")
+	var l5_btn := level_select.get_level_button("w2_l05")
 	var l10_btn := level_select.get_level_button("w2_l10")
 	if l1_btn == null or l1_btn.disabled or not l1_btn.text.contains("COLD START"):
 		push_error("Expected w2_l01 (COLD START) button enabled in World 2 LevelSelect.")
@@ -250,8 +292,13 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if l4_btn == null or not l4_btn.disabled or not l4_btn.text.contains("[PLANNED]"):
-		push_error("Expected w2_l04 button disabled and marked [PLANNED].")
+	if l4_btn == null or not l4_btn.disabled or not l4_btn.text.contains("[LOCKED]"):
+		push_error("Expected playable w2_l04 button disabled and marked [LOCKED] before clearing 2-3.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if l5_btn == null or not l5_btn.disabled or not l5_btn.text.contains("[PLANNED]"):
+		push_error("Expected w2_l05 button disabled and marked [PLANNED].")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -260,8 +307,8 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if level_select.select_level_slot("w2_l02") or level_select.select_level_slot("w2_l03") or level_select.select_level_slot("w2_l04"):
-		push_error("Locked w2_l02/w2_l03 and planned w2_l04 must not be selectable in LevelSelect before prerequisites are cleared.")
+	if level_select.select_level_slot("w2_l02") or level_select.select_level_slot("w2_l03") or level_select.select_level_slot("w2_l04") or level_select.select_level_slot("w2_l05"):
+		push_error("Locked w2_l02..w2_l04 and planned w2_l05 must not be selectable in LevelSelect before prerequisites are cleared.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -296,16 +343,16 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		main_node.free()
 		return false
 
-	# Return to LevelSelect -> w2_l01 replayable, w2_l02 unlocked & selectable, w2_l03 locked, w2_l04 [PLANNED].
+	# Return to LevelSelect -> w2_l01 replayable, w2_l02 unlocked & selectable, w2_l03/w2_l04 locked, w2_l05 [PLANNED].
 	w2_match.exit_to_menu_requested.emit()
 	level_select = main_node.get_active_screen() as LevelSelect
-	if level_select.get_level_button("w2_l01").disabled or level_select.get_level_button("w2_l02").disabled or not level_select.get_level_button("w2_l03").disabled or not level_select.get_level_button("w2_l04").disabled:
-		push_error("After clearing 2-1, w2_l01 and w2_l02 must be enabled while locked w2_l03 and planned w2_l04 stay disabled.")
+	if level_select.get_level_button("w2_l01").disabled or level_select.get_level_button("w2_l02").disabled or not level_select.get_level_button("w2_l03").disabled or not level_select.get_level_button("w2_l04").disabled or not level_select.get_level_button("w2_l05").disabled:
+		push_error("After clearing 2-1, w2_l01 and w2_l02 must be enabled while locked w2_l03/w2_l04 and planned w2_l05 stay disabled.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if not level_select.select_level_slot("w2_l02") or level_select.select_level_slot("w2_l03") or level_select.select_level_slot("w2_l04"):
-		push_error("Expected w2_l02 selectable and locked w2_l03 / planned w2_l04 unselectable after clearing 2-1.")
+	if not level_select.select_level_slot("w2_l02") or level_select.select_level_slot("w2_l03") or level_select.select_level_slot("w2_l04") or level_select.select_level_slot("w2_l05"):
+		push_error("Expected w2_l02 selectable and locked w2_l03/w2_l04 / planned w2_l05 unselectable after clearing 2-1.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -366,7 +413,7 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		main_node.free()
 		return false
 
-	# Verify w2_l02 stays replayable, w2_l03 is [OPEN] & playable, and planned 2-4..2-10 remain blocked.
+	# Verify w2_l02 stays replayable, w2_l03 is [OPEN] & playable, locked w2_l04 and planned 2-5..2-10 remain blocked.
 	l2_match.exit_to_menu_requested.emit()
 	level_select = main_node.get_active_screen() as LevelSelect
 	var cleared_l2_btn := level_select.get_level_button("w2_l02")
@@ -394,7 +441,12 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		main_node.free()
 		return false
 	if not level_select.get_level_button("w2_l04").disabled or level_select.select_level_slot("w2_l04") or main_node.show_campaign_match("w2_l04"):
-		push_error("Planned level w2_l04 must remain disabled and unlaunchable after clearing w2_l02.")
+		push_error("Locked level w2_l04 must remain disabled and unlaunchable after clearing w2_l02.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not level_select.get_level_button("w2_l05").disabled or level_select.select_level_slot("w2_l05") or main_node.show_campaign_match("w2_l05"):
+		push_error("Planned level w2_l05 must remain disabled and unlaunchable after clearing w2_l02.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -421,7 +473,7 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		main_node.free()
 		return false
 
-	# Restart and win 5-2 within 70s -> completes w2_l03 and reports w2_l04 as PLANNED.
+	# Restart and win 5-2 within 70s -> completes w2_l03 and unlocks playable w2_l04 (CONDUIT BREAK).
 	l3_match.start_new_match()
 	for _a in range(2):
 		_advance_to_playing(l3_match)
@@ -429,21 +481,21 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 	for _p in range(5):
 		_advance_to_playing(l3_match)
 		l3_match.score_point(true)
-	if not nav_mgr.is_level_completed("w2_l03"):
-		push_error("Winning w2_l03 5-2 within 70s must satisfy TIMED VICTORY and record completion.")
+	if not nav_mgr.is_level_completed("w2_l03") or not nav_mgr.is_level_unlocked("w2_l04"):
+		push_error("Winning w2_l03 5-2 within 70s must satisfy TIMED VICTORY and unlock w2_l04.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
 
 	var l3_hud := l3_match.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
 	var l3_res_obj := l3_hud.get_node_or_null("%ResultObjectiveLabel") as Label if l3_hud != null else null
-	if l3_res_obj == null or not l3_res_obj.text.contains("OBJECTIVE COMPLETE") or not l3_res_obj.text.contains("NEXT STAGE (W2-L04): PLANNED"):
-		push_error("Expected MatchHUD after clearing w2_l03 to show OBJECTIVE COMPLETE and NEXT STAGE (W2-L04): PLANNED, got '%s'." % (l3_res_obj.text if l3_res_obj != null else "<null>"))
+	if l3_res_obj == null or not l3_res_obj.text.contains("OBJECTIVE COMPLETE") or not l3_res_obj.text.contains("UNLOCKED: W2-L04"):
+		push_error("Expected MatchHUD after clearing w2_l03 to show OBJECTIVE COMPLETE and UNLOCKED: W2-L04, got '%s'." % (l3_res_obj.text if l3_res_obj != null else "<null>"))
 		root.remove_child(main_node)
 		main_node.free()
 		return false
 
-	# Verify w2_l03 remains replayable while planned 2-4..2-10 remain blocked.
+	# Verify w2_l03 stays replayable, w2_l04 is [OPEN] & playable, and planned 2-5..2-10 remain blocked.
 	l3_match.exit_to_menu_requested.emit()
 	level_select = main_node.get_active_screen() as LevelSelect
 	var cleared_l3_btn := level_select.get_level_button("w2_l03")
@@ -452,8 +504,73 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if not level_select.get_level_button("w2_l04").disabled or level_select.select_level_slot("w2_l04") or main_node.show_campaign_match("w2_l04"):
-		push_error("Planned level w2_l04 must remain disabled and unlaunchable after clearing w2_l03.")
+	var open_l4_btn := level_select.get_level_button("w2_l04")
+	if open_l4_btn == null or open_l4_btn.disabled or not open_l4_btn.text.contains("[OPEN]"):
+		push_error("Unlocked w2_l04 must be enabled and marked [OPEN] after clearing w2_l03.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not level_select.select_level_slot("w2_l04"):
+		push_error("Expected unlocked w2_l04 to be selectable in LevelSelect.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	var sel_l4_opp := level_select.get_node_or_null("%SelectedOpponentLabel") as Label
+	var sel_l4_obj := level_select.get_node_or_null("%SelectedObjectiveLabel") as Label
+	if sel_l4_opp == null or not sel_l4_opp.text.contains("ARC BREAKER") or sel_l4_obj == null or not sel_l4_obj.text.contains("STANDARD VICTORY") or not sel_l4_obj.text.contains("ARC DISCHARGE"):
+		push_error("LevelSelect details for w2_l04 did not present ARC BREAKER, STANDARD VICTORY, and ARC DISCHARGE.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not level_select.get_level_button("w2_l05").disabled or level_select.select_level_slot("w2_l05") or main_node.show_campaign_match("w2_l05"):
+		push_error("Planned level w2_l05 must remain disabled and unlaunchable after clearing w2_l03.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Launch Level 2-4 (CONDUIT BREAK) and verify completion marks [CLEARED] while w2_l05 remains PLANNED.
+	if not level_select.play_selected_level():
+		push_error("Expected unlocked w2_l04 (CONDUIT BREAK) to launch from LevelSelect.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	var l4_match := main_node.get_active_screen() as MatchController
+	if l4_match == null or l4_match.campaign_level_id != "w2_l04" or l4_match.opponent_name != "ARC BREAKER" or l4_match.get_active_environment_id() != "w2_conduit_break":
+		push_error("Expected PongMatch configured for w2_l04 (ARC BREAKER / w2_conduit_break).")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	for _a in range(2):
+		_advance_to_playing(l4_match)
+		l4_match.score_point(false)
+	for _p in range(5):
+		_advance_to_playing(l4_match)
+		l4_match.score_point(true)
+	if not nav_mgr.is_level_completed("w2_l04"):
+		push_error("Winning w2_l04 5-2 must record completion in CampaignManager.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	var l4_hud := l4_match.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
+	var l4_res_obj := l4_hud.get_node_or_null("%ResultObjectiveLabel") as Label if l4_hud != null else null
+	if l4_res_obj == null or not l4_res_obj.text.contains("OBJECTIVE COMPLETE") or not l4_res_obj.text.contains("NEXT STAGE (W2-L05): PLANNED"):
+		push_error("Expected MatchHUD after clearing w2_l04 to show OBJECTIVE COMPLETE and NEXT STAGE (W2-L05): PLANNED, got '%s'." % (l4_res_obj.text if l4_res_obj != null else "<null>"))
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	l4_match.exit_to_menu_requested.emit()
+	level_select = main_node.get_active_screen() as LevelSelect
+	var cleared_l4_btn := level_select.get_level_button("w2_l04")
+	if cleared_l4_btn == null or cleared_l4_btn.disabled or not cleared_l4_btn.text.contains("[CLEARED]"):
+		push_error("Cleared w2_l04 must remain enabled, replayable, and marked [CLEARED].")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not level_select.get_level_button("w2_l05").disabled or level_select.select_level_slot("w2_l05") or main_node.show_campaign_match("w2_l05"):
+		push_error("Planned level w2_l05 must remain disabled and unlaunchable after clearing w2_l04.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -1253,6 +1370,341 @@ func _test_level_2_3_power_surge_cycle_pause_cleanup_and_compat() -> bool:
 	match_node.step_match(10.0)
 	if hazard_mgr.is_enabled() or not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0):
 		push_error("World 1 levels must remain completely isolated from Power Grid Surge.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	root.remove_child(match_node)
+	match_node.free()
+	return true
+
+
+func _test_level_2_4_conduit_break_arc_discharge_and_compat() -> bool:
+	var manager := CampaignManager.new(TEST_SAVE_PATH)
+	var world_1 := manager.get_world("world_01")
+	var level_1_1 := manager.get_level("w1_l01")
+	var world_2 := manager.get_world("world_02")
+	var level_2_4 := manager.get_level("w2_l04")
+	if world_2 == null or level_2_4 == null:
+		push_error("Missing world_02 or w2_l04 in CampaignManager.")
+		return false
+
+	var match_packed := load(PONG_MATCH_SCENE_PATH) as PackedScene
+	var match_node := match_packed.instantiate() as MatchController
+	root.add_child(match_node)
+	match_node.configure_campaign_level(world_2, level_2_4)
+
+	var ai_pad := match_node.get_node_or_null("AIPaddle") as AIPaddle
+	var ball := match_node.get_node_or_null("Ball") as Ball
+	var arena := match_node.get_node_or_null("Arena") as Arena
+	var hazard_mgr := match_node.get_environment_hazard_manager()
+	var theme_renderer := match_node.get_theme_renderer()
+	var pu_mgr := match_node.get_power_up_manager()
+	var hud := match_node.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
+	var haz_hud_lbl := hud.get_node_or_null("%HazardStatusLabel") as Label if hud != null else null
+
+	if ai_pad == null or ball == null or arena == null or hazard_mgr == null or theme_renderer == null:
+		push_error("Missing core nodes or EnvironmentHazardManager in PongMatch for w2_l04.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 1. Verify preserved Level 2-4 AI & Ball tuning and disabled rally accel / power-ups.
+	if (
+		not is_equal_approx(ai_pad.max_speed, 220.0)
+		or not is_equal_approx(ai_pad.reaction_smoothing, 9.8)
+		or not is_equal_approx(ai_pad.reaction_dead_zone, 8.5)
+		or not is_equal_approx(ai_pad.reaction_delay, 0.04)
+		or not is_equal_approx(ai_pad.prediction_accuracy, 0.40)
+		or not is_equal_approx(ai_pad.mistake_probability, 0.05)
+	):
+		push_error("Level 2-4 AI tuning mismatch.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.starting_speed, 226.0) or not is_equal_approx(ball.speed_increment, 12.0):
+		push_error("Level 2-4 Ball tuning mismatch.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if ball.is_rally_acceleration_enabled() or (pu_mgr != null and pu_mgr.is_enabled()):
+		push_error("Level 2-4 must keep rally acceleration and power-ups disabled.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not hazard_mgr.is_enabled() or hazard_mgr.get_hazard_type() != "arc_discharge" or hazard_mgr.get_state_name() != "NORMAL" or not is_equal_approx(hazard_mgr.get_state_timer(), 9.0):
+		push_error("Level 2-4 must start EnvironmentHazardManager in NORMAL with 9.0s initial delay for arc_discharge.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 2. Hazard timers must NOT tick during READY_SERVE.
+	match_node.step_match(match_node.serve_countdown_seconds * 0.5)
+	if hazard_mgr.get_state_name() != "NORMAL" or not is_equal_approx(hazard_mgr.get_state_timer(), 9.0):
+		push_error("Arc Discharge timers must not advance during READY_SERVE countdown.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	var state_trace: Array[String] = []
+	var deflect_count := 0
+	var last_deflect_dir := Vector2.ZERO
+	hazard_mgr.hazard_state_changed.connect(func(st_name: String, _info: Dictionary) -> void:
+		if state_trace.is_empty() or state_trace[state_trace.size() - 1] != st_name:
+			state_trace.append(st_name)
+	)
+	hazard_mgr.arc_deflected.connect(func(_pos: Vector2, new_dir: Vector2, _cycle: int) -> void:
+		deflect_count += 1
+		last_deflect_dir = new_dir
+	)
+
+	_advance_to_playing(match_node)
+
+	# 3. Step 8.9s -> still NORMAL, no zone, 1.0x speed.
+	for _i in range(89):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "NORMAL" or hazard_mgr.get_hazard_zone_rect() != Rect2() or not is_equal_approx(ball.get_effective_speed(), 226.0):
+		push_error("Expected NORMAL before 9.0s active gameplay elapsed.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 4. Step +0.1s (9.0s total) -> WARNING (1.5s), resolves Cycle 1 upper conduit zone with safe clearances.
+	ball.global_position = arena.get_center()
+	match_node.step_match(0.1)
+	var warn_zone := hazard_mgr.get_hazard_zone_rect()
+	var playfield := arena.get_playfield_rect()
+	if hazard_mgr.get_state_name() != "WARNING" or not is_equal_approx(hazard_mgr.get_state_timer(), 1.5) or warn_zone.size == Vector2.ZERO:
+		push_error("Expected WARNING (1.5s) with preview zone at 9.0s active gameplay.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if warn_zone.position.x < playfield.position.x + 48.0 or warn_zone.end.x > playfield.end.x - 48.0 or warn_zone.position.y < playfield.position.y + 20.0 or warn_zone.end.y > playfield.end.y - 20.0:
+		push_error("Arc Discharge zone violated safe paddle or wall clearances: %s" % str(warn_zone))
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if str(theme_renderer.get_hazard_visual_state().get("state_name", "")) != "WARNING" or theme_renderer.get_hazard_visual_state().get("zone_rect", Rect2()) != warn_zone:
+		push_error("Theme renderer did not receive WARNING arc_discharge zone_rect.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if haz_hud_lbl == null or not haz_hud_lbl.visible or not haz_hud_lbl.text.contains("CONDUIT WARNING"):
+		push_error("MatchHUD did not display CONDUIT WARNING status, got '%s'." % (haz_hud_lbl.text if haz_hud_lbl != null else "<null>"))
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Pause mid-WARNING freezes timer.
+	var warn_rem := hazard_mgr.get_state_timer()
+	match_node.pause_match()
+	match_node.step_match(5.0)
+	if hazard_mgr.get_state_name() != "WARNING" or not is_equal_approx(hazard_mgr.get_state_timer(), warn_rem):
+		push_error("Pause mid-WARNING must freeze Arc Discharge timer.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.resume_match()
+
+	# 5. Step 1.5s -> ACTIVE (2.0s), Cycle 1, exact same zone rect as WARNING, normal speed untouched.
+	for _i in range(15):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	var active_zone := hazard_mgr.get_hazard_zone_rect()
+	if hazard_mgr.get_state_name() != "ACTIVE" or not is_equal_approx(hazard_mgr.get_state_timer(), 2.0) or hazard_mgr.get_cycle_count() != 1 or active_zone != warn_zone:
+		push_error("Expected ACTIVE (2.0s) Cycle 1 with matching preview zone.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0) or not is_equal_approx(ball.get_effective_speed(), 226.0):
+		push_error("ARC DISCHARGE must preserve ball speed (1.0x / 226.0).")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if haz_hud_lbl == null or not haz_hud_lbl.text.contains("ARC DISCHARGE"):
+		push_error("MatchHUD did not display ARC DISCHARGE active status.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 6. Ball outside zone must NOT deflect.
+	var outside_dir := Vector2(cos(deg_to_rad(10.0)), sin(deg_to_rad(10.0))).normalized()
+	ball.set_direction(outside_dir)
+	ball.global_position = Vector2(arena.get_center().x, arena.get_center().y + 110.0)
+	match_node.step_match(0.05)
+	if deflect_count != 0 or hazard_mgr.is_zone_discharged() or not ball.get_direction().is_equal_approx(outside_dir):
+		push_error("Ball outside active Arc Discharge zone must remain unaffected.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 7. Fast ball crossing zone (anti-tunneling) deflects deterministically once, preserves horizontal sign & speed.
+	var entry_dir := Vector2(cos(deg_to_rad(12.0)), sin(deg_to_rad(12.0))).normalized()
+	ball.set_direction(entry_dir)
+	ball.global_position = Vector2(active_zone.position.x - 14.0, active_zone.get_center().y - 24.0)
+	match_node.step_match(0.05) # establishes _prev_ball_pos just outside left boundary
+	ball.global_position = Vector2(active_zone.end.x + 14.0, active_zone.get_center().y - 24.0)
+	match_node.step_match(0.05) # tunnels across entire zone in one step
+	if deflect_count != 1 or not hazard_mgr.is_zone_discharged():
+		push_error("Expected anti-tunneling Arc Discharge crossing to trigger exactly 1 deflection.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if last_deflect_dir.x <= 0.0 or is_equal_approx(last_deflect_dir.y, entry_dir.y) or absf(ball.get_travel_angle_deg()) > 50.05:
+		push_error("Arc deflection must preserve horizontal travel sign, alter vertical angle, and stay within +-50 deg: %s" % str(last_deflect_dir))
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.get_effective_speed(), 226.0) or not is_equal_approx(ball.velocity.length(), 226.0):
+		push_error("Arc deflection must preserve effective ball speed (226.0).")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not haz_hud_lbl.text.contains("DISCHARGED"):
+		push_error("MatchHUD did not update to DISCHARGED indicator after cycle trigger.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Re-entering or lingering inside same active cycle must NOT trigger or compound again.
+	var post_deflect_dir := ball.get_direction()
+	ball.global_position = active_zone.get_center()
+	match_node.step_match(0.2)
+	if deflect_count != 1 or not ball.get_direction().is_equal_approx(post_deflect_dir):
+		push_error("Arc Discharge must trigger at most once per active cycle (no repeat/compounding).")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Pause mid-ACTIVE freezes timer.
+	var active_rem := hazard_mgr.get_state_timer()
+	match_node.pause_match()
+	match_node.step_match(4.0)
+	if hazard_mgr.get_state_name() != "ACTIVE" or not is_equal_approx(hazard_mgr.get_state_timer(), active_rem):
+		push_error("Pause mid-ACTIVE must freeze Arc Discharge timer.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.resume_match()
+
+	# 8. Complete remaining ACTIVE -> RECOVERY (7.0s), clears zone & discharge flag.
+	for _i in range(17):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "RECOVERY" or hazard_mgr.get_hazard_zone_rect() != Rect2() or hazard_mgr.is_zone_discharged():
+		push_error("Expected RECOVERY with cleared zone and discharged flag after ACTIVE ends.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 9. Complete 7.0s RECOVERY -> Cycle 2 WARNING -> ACTIVE in lower broken conduit, re-triggers cleanly.
+	for _i in range(70):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	var cycle2_zone := hazard_mgr.get_hazard_zone_rect()
+	if hazard_mgr.get_state_name() != "WARNING" or cycle2_zone == Rect2() or cycle2_zone.is_equal_approx(active_zone):
+		push_error("Expected Cycle 2 WARNING at alternating lower conduit zone, got %s." % str(cycle2_zone))
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	for _i in range(15):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "ACTIVE" or hazard_mgr.get_cycle_count() != 2 or hazard_mgr.is_zone_discharged():
+		push_error("Expected Cycle 2 ACTIVE with fresh un-discharged zone.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if state_trace != ["WARNING", "ACTIVE", "RECOVERY", "NORMAL", "WARNING", "ACTIVE"]:
+		push_error("Unexpected Arc Discharge 4-state transition trace: %s" % str(state_trace))
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Verify modifier compatibility (Power-up + Boss Ball Modifier + Arc Discharge deflection).
+	ball.set_speed_multiplier(1.28)
+	ball.set_boss_ball_modifier(2.0, "electric_rail", Color(1.0, 0.88, 0.16, 1.0), true, 1)
+	var modded_expected_speed := minf(226.0 * 1.28 * 2.0, ball.get_effective_speed_ceiling())
+	ball.set_direction(Vector2(cos(deg_to_rad(-8.0)), sin(deg_to_rad(-8.0))).normalized())
+	ball.global_position = cycle2_zone.get_center() + Vector2(0.0, 18.0)
+	match_node.step_match(0.05)
+	if deflect_count != 2 or not is_equal_approx(ball.get_effective_speed(), modded_expected_speed):
+		push_error("Cycle 2 deflection failed or broke active Power-Up/Boss speed multipliers.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	ball.reset_power_up_modifiers()
+	ball.reset_boss_ball_modifier()
+
+	# 10. Point scored mid-ACTIVE resets zone/discharged state and enters RECOVERY; freezes during POINT_SCORED + READY_SERVE.
+	match_node.score_point(true)
+	if hazard_mgr.get_state_name() != "RECOVERY" or hazard_mgr.get_hazard_zone_rect() != Rect2() or hazard_mgr.is_zone_discharged():
+		push_error("Scoring a point mid-ACTIVE must enter RECOVERY and clear zone/discharged state.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	var rec_rem := hazard_mgr.get_state_timer()
+	match_node.step_match(match_node.point_pause_seconds + match_node.serve_countdown_seconds * 0.5)
+	if not is_equal_approx(hazard_mgr.get_state_timer(), rec_rem):
+		push_error("Arc Discharge timers must stay frozen during POINT_SCORED and READY_SERVE.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Reduced effects + Restart + Match End cleanup.
+	_advance_to_playing(match_node)
+	match_node.set_reduced_effects(true)
+	for _i in range(70):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "WARNING" or theme_renderer.get_quality_mode() != WorldThemeData.QualityTier.REDUCED:
+		push_error("Reduced-effects mode failed on Level 2-4.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.set_reduced_effects(false)
+
+	match_node.start_new_match()
+	if hazard_mgr.get_state_name() != "NORMAL" or not is_equal_approx(hazard_mgr.get_state_timer(), 9.0) or hazard_mgr.get_cycle_count() != 0:
+		push_error("Restarting w2_l04 must reset Arc Discharge to NORMAL (9.0s) and cycle 0.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	_advance_to_playing(match_node)
+	for _i in range(105):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "ACTIVE":
+		push_error("Failed reaching ACTIVE before match end cleanup check on w2_l04.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	for _p in range(match_node.target_score):
+		_advance_to_playing(match_node)
+		match_node.score_point(true)
+	if hazard_mgr.is_enabled() or hazard_mgr.get_hazard_zone_rect() != Rect2() or bool(theme_renderer.get_hazard_visual_state().get("enabled", false)) or (haz_hud_lbl != null and haz_hud_lbl.visible):
+		push_error("Match end on w2_l04 must disable hazard manager, clear zone/visuals, and hide HazardStatusLabel.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 11. Quick Match and World 1 isolation.
+	match_node.configure_quick_match()
+	_advance_to_playing(match_node)
+	match_node.step_match(12.0)
+	if hazard_mgr.is_enabled() or (haz_hud_lbl != null and haz_hud_lbl.visible):
+		push_error("Quick Match leaked Arc Discharge state.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	match_node.configure_campaign_level(world_1, level_1_1)
+	_advance_to_playing(match_node)
+	match_node.step_match(12.0)
+	if hazard_mgr.is_enabled():
+		push_error("World 1 levels must remain completely isolated from Arc Discharge.")
 		root.remove_child(match_node)
 		match_node.free()
 		return false

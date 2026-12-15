@@ -591,7 +591,10 @@ static func _draw_power_conduits(
 ) -> void:
 	var cy := r.get_center().y
 	var damaged := bool(obj.get("damaged", false))
-	var haz_name := str(hazard_state.get("state_name", "NORMAL")) if bool(hazard_state.get("enabled", false)) else "NORMAL"
+	var haz_enabled := bool(hazard_state.get("enabled", false))
+	var haz_name := str(hazard_state.get("state_name", "NORMAL")) if haz_enabled else "NORMAL"
+	var haz_type := str(hazard_state.get("hazard_type", "")) if haz_enabled else ""
+	var haz_zone: Rect2 = hazard_state.get("zone_rect", Rect2()) if haz_enabled else Rect2()
 	var haz_primary: Color = hazard_state.get("primary_color", accent_a)
 	var haz_secondary: Color = hazard_state.get("secondary_color", accent_b)
 	var pipe_hull := Color(hull.r * 1.2, hull.g * 1.2, hull.b * 1.2, 0.68)
@@ -607,20 +610,52 @@ static func _draw_power_conduits(
 		core_alpha = 0.56 if quality_tier == WorldThemeData.QualityTier.REDUCED else 0.68
 		packet_speed_mult = 2.4
 		core_height = 6.0
+	elif haz_name == "ACTIVE":
+		core_alpha = 0.48 if quality_tier == WorldThemeData.QualityTier.REDUCED else 0.58
+		packet_speed_mult = 1.9
+		core_height = 5.0
+	elif haz_name == "RECOVERY":
+		core_alpha = 0.18
+		packet_speed_mult = 0.6
 
 	for i in range(bus_ys.size()):
 		var py: float = bus_ys[i]
 		var col := accent_a if i % 2 == 0 else accent_b
+		var is_targeted_conduit := haz_type == "arc_discharge" and haz_zone.size != Vector2.ZERO and absf(py - haz_zone.get_center().y) <= 24.0
 		if haz_name == "WARNING":
-			col = haz_primary
+			if haz_type != "arc_discharge" or is_targeted_conduit:
+				col = haz_primary
 		elif haz_name == "SURGE":
 			col = haz_secondary if i % 2 == 0 else haz_primary
-		if damaged and i == 1:
-			# Split conduit gap representing broken industrial line.
-			canvas.draw_rect(Rect2(r.position.x + 14.0, py - 5.0, r.size.x * 0.36, 10.0), pipe_hull)
-			canvas.draw_rect(Rect2(r.end.x - 14.0 - r.size.x * 0.36, py - 5.0, r.size.x * 0.36, 10.0), pipe_hull)
-			canvas.draw_rect(Rect2(r.position.x + 18.0, py - 2.0, r.size.x * 0.34, 4.0), Color(col.r, col.g, col.b, 0.30))
-			canvas.draw_rect(Rect2(r.end.x - 18.0 - r.size.x * 0.34, py - 2.0, r.size.x * 0.34, 4.0), Color(col.r, col.g, col.b, 0.30))
+		elif haz_name == "ACTIVE":
+			col = haz_secondary if is_targeted_conduit else accent_b
+		elif haz_name == "RECOVERY":
+			col = haz_secondary
+
+		if damaged and (i == 1 or i == 2):
+			# Split conduit gap representing broken industrial power lines framing the arc zone.
+			var seg_w := r.size.x * 0.36
+			var left_end_x := r.position.x + 14.0 + seg_w
+			var right_start_x := r.end.x - 14.0 - seg_w
+			var line_alpha := 0.30
+			if is_targeted_conduit and haz_name == "WARNING":
+				line_alpha = 0.72 if quality_tier == WorldThemeData.QualityTier.REDUCED else (0.52 + 0.30 * sin(anim_time * 10.0))
+			elif is_targeted_conduit and haz_name == "ACTIVE":
+				line_alpha = 0.78
+			elif haz_name == "RECOVERY":
+				line_alpha = 0.18
+
+			canvas.draw_rect(Rect2(r.position.x + 14.0, py - 5.0, seg_w, 10.0), pipe_hull)
+			canvas.draw_rect(Rect2(right_start_x, py - 5.0, seg_w, 10.0), pipe_hull)
+			canvas.draw_rect(Rect2(r.position.x + 18.0, py - 2.0, seg_w - 6.0, 4.0), Color(col.r, col.g, col.b, line_alpha))
+			canvas.draw_rect(Rect2(right_start_x + 2.0, py - 2.0, seg_w - 6.0, 4.0), Color(col.r, col.g, col.b, line_alpha))
+
+			# Severed industrial collar caps at the broken gap ends.
+			canvas.draw_rect(Rect2(left_end_x - 5.0, py - 7.0, 6.0, 14.0), Color(hull.r * 1.4, hull.g * 1.4, hull.b * 1.4, 0.85))
+			canvas.draw_rect(Rect2(right_start_x - 1.0, py - 7.0, 6.0, 14.0), Color(hull.r * 1.4, hull.g * 1.4, hull.b * 1.4, 0.85))
+			if is_targeted_conduit and (haz_name == "WARNING" or haz_name == "ACTIVE"):
+				canvas.draw_circle(Vector2(left_end_x + 1.0, py), 4.0, Color(col.r, col.g, col.b, line_alpha))
+				canvas.draw_circle(Vector2(right_start_x - 1.0, py), 4.0, Color(col.r, col.g, col.b, line_alpha))
 		else:
 			canvas.draw_rect(Rect2(r.position.x + 14.0, py - 5.0, r.size.x - 28.0, 10.0), pipe_hull)
 			canvas.draw_rect(Rect2(r.position.x + 18.0, py - core_height * 0.5, r.size.x - 36.0, core_height), Color(col.r, col.g, col.b, core_alpha))
@@ -647,10 +682,11 @@ static func _draw_hazard_lighting_overlay(
 	quality_tier: int
 ) -> void:
 	var haz_name := str(hazard_state.get("state_name", "NORMAL"))
-	if haz_name != "WARNING" and haz_name != "SURGE":
+	if haz_name != "WARNING" and haz_name != "SURGE" and haz_name != "ACTIVE" and haz_name != "RECOVERY":
 		return
 	var primary: Color = hazard_state.get("primary_color", Color(1.0, 0.88, 0.16, 1.0))
 	var secondary: Color = hazard_state.get("secondary_color", Color(0.18, 0.92, 1.0, 1.0))
+	var zone_rect: Rect2 = hazard_state.get("zone_rect", Rect2())
 	if haz_name == "WARNING":
 		var pulse := 0.72 if quality_tier == WorldThemeData.QualityTier.REDUCED else (0.55 + 0.45 * sin(anim_time * 10.0))
 		var strip_alpha := 0.24 * pulse
@@ -671,6 +707,15 @@ static func _draw_hazard_lighting_overlay(
 					var nxt := Vector2(nx, edge_y + jitter)
 					canvas.draw_line(prev, nxt, Color(primary.r, primary.g, primary.b, 0.42), 1.6)
 					prev = nxt
+	elif haz_name == "ACTIVE":
+		var rim_alpha := 0.12 if quality_tier == WorldThemeData.QualityTier.REDUCED else 0.18
+		canvas.draw_rect(Rect2(r.position.x + 4.0, r.position.y + 2.0, r.size.x - 8.0, 7.0), Color(secondary.r, secondary.g, secondary.b, rim_alpha))
+		canvas.draw_rect(Rect2(r.position.x + 4.0, r.end.y - 9.0, r.size.x - 8.0, 7.0), Color(secondary.r, secondary.g, secondary.b, rim_alpha))
+		if zone_rect.size != Vector2.ZERO:
+			canvas.draw_circle(zone_rect.get_center(), zone_rect.size.x * 0.72, Color(secondary.r, secondary.g, secondary.b, 0.07))
+	elif haz_name == "RECOVERY":
+		canvas.draw_rect(Rect2(r.position.x + 4.0, r.position.y + 2.0, r.size.x - 8.0, 4.0), Color(secondary.r, secondary.g, secondary.b, 0.08))
+		canvas.draw_rect(Rect2(r.position.x + 4.0, r.end.y - 6.0, r.size.x - 8.0, 4.0), Color(secondary.r, secondary.g, secondary.b, 0.08))
 
 
 static func _draw_tesla_coils(

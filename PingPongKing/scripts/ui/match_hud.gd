@@ -274,7 +274,8 @@ func set_hazard_enabled(enabled: bool, display_name: String = "POWER GRID SURGE"
 		var has_boss_bar := _boss_status_label != null and _boss_status_label.visible
 		_hazard_status_label.offset_top = 96.0 if has_boss_bar else 81.0
 		_hazard_status_label.offset_bottom = 112.0 if has_boss_bar else 97.0
-		_hazard_status_label.text = "%s · GRID STABLE" % display_name
+		var status_suffix := "CONDUITS STABLE" if display_name.to_upper() == "ARC DISCHARGE" else "GRID STABLE"
+		_hazard_status_label.text = "%s · %s" % [display_name, status_suffix]
 		_hazard_status_label.add_theme_color_override("font_color", Color(0.580392, 0.82, 0.95, 1))
 		_hazard_status_label.visible = true
 
@@ -289,23 +290,44 @@ func update_hazard_status(status: Dictionary) -> void:
 	var has_boss_bar := _boss_status_label != null and _boss_status_label.visible
 	_hazard_status_label.offset_top = 96.0 if has_boss_bar else 81.0
 	_hazard_status_label.offset_bottom = 112.0 if has_boss_bar else 97.0
+	var haz_type := str(status.get("hazard_type", "power_grid_surge"))
 	var st_name := str(status.get("state_name", "NORMAL"))
 	var rem := float(status.get("remaining_seconds", 0.0))
-	var mult := float(status.get("multiplier", 1.0))
-	var pct := int(round((mult - 1.0) * 100.0))
-	match st_name:
-		"WARNING":
-			_hazard_status_label.text = "! SURGE WARNING %.1fS !" % rem
-			_hazard_status_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.16, 1))
-		"SURGE":
-			_hazard_status_label.text = "POWER SURGE %.1fS · +%d%% BALL SPEED" % [rem, pct]
-			_hazard_status_label.add_theme_color_override("font_color", Color(0.18, 0.92, 1.0, 1))
-		"RECOVERY":
-			_hazard_status_label.text = "GRID RECOVERY %.1fS · NORMAL SPEED" % rem
-			_hazard_status_label.add_theme_color_override("font_color", Color(0.203922, 0.827451, 0.6, 1))
-		_:
-			_hazard_status_label.text = "POWER GRID NORMAL · NEXT %.1fS" % rem
-			_hazard_status_label.add_theme_color_override("font_color", Color(0.580392, 0.82, 0.95, 1))
+
+	if haz_type == "arc_discharge":
+		match st_name:
+			"WARNING":
+				_hazard_status_label.text = "! CONDUIT WARNING %.1fS !" % rem
+				_hazard_status_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.16, 1))
+			"ACTIVE":
+				if bool(status.get("zone_discharged", false)):
+					_hazard_status_label.text = "ARC DISCHARGE %.1fS · DISCHARGED" % rem
+					_hazard_status_label.add_theme_color_override("font_color", Color(0.50, 0.84, 0.92, 1))
+				else:
+					_hazard_status_label.text = "ARC DISCHARGE %.1fS · AVOID ARC" % rem
+					_hazard_status_label.add_theme_color_override("font_color", Color(0.18, 0.92, 1.0, 1))
+			"RECOVERY":
+				_hazard_status_label.text = "GRID RECOVERING %.1fS" % rem
+				_hazard_status_label.add_theme_color_override("font_color", Color(0.203922, 0.827451, 0.6, 1))
+			_:
+				_hazard_status_label.text = "CONDUITS STABLE · NEXT %.1fS" % rem
+				_hazard_status_label.add_theme_color_override("font_color", Color(0.580392, 0.82, 0.95, 1))
+	else:
+		var mult := float(status.get("multiplier", 1.0))
+		var pct := int(round((mult - 1.0) * 100.0))
+		match st_name:
+			"WARNING":
+				_hazard_status_label.text = "! SURGE WARNING %.1fS !" % rem
+				_hazard_status_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.16, 1))
+			"SURGE":
+				_hazard_status_label.text = "POWER SURGE %.1fS · +%d%% BALL SPEED" % [rem, pct]
+				_hazard_status_label.add_theme_color_override("font_color", Color(0.18, 0.92, 1.0, 1))
+			"RECOVERY":
+				_hazard_status_label.text = "GRID RECOVERY %.1fS · NORMAL SPEED" % rem
+				_hazard_status_label.add_theme_color_override("font_color", Color(0.203922, 0.827451, 0.6, 1))
+			_:
+				_hazard_status_label.text = "POWER GRID NORMAL · NEXT %.1fS" % rem
+				_hazard_status_label.add_theme_color_override("font_color", Color(0.580392, 0.82, 0.95, 1))
 	_hazard_status_label.visible = true
 
 

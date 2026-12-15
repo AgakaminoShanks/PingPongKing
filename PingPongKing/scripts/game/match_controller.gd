@@ -757,6 +757,12 @@ func _connect_signals() -> void:
 			_hazard_manager.surge_started.connect(_on_surge_started)
 		if not _hazard_manager.surge_ended.is_connected(_on_surge_ended):
 			_hazard_manager.surge_ended.connect(_on_surge_ended)
+		if not _hazard_manager.hazard_activated.is_connected(_on_hazard_activated):
+			_hazard_manager.hazard_activated.connect(_on_hazard_activated)
+		if not _hazard_manager.hazard_deactivated.is_connected(_on_hazard_deactivated):
+			_hazard_manager.hazard_deactivated.connect(_on_hazard_deactivated)
+		if not _hazard_manager.arc_deflected.is_connected(_on_arc_deflected):
+			_hazard_manager.arc_deflected.connect(_on_arc_deflected)
 
 
 func _disconnect_signals() -> void:
@@ -800,6 +806,12 @@ func _disconnect_signals() -> void:
 			_hazard_manager.surge_started.disconnect(_on_surge_started)
 		if _hazard_manager.surge_ended.is_connected(_on_surge_ended):
 			_hazard_manager.surge_ended.disconnect(_on_surge_ended)
+		if _hazard_manager.hazard_activated.is_connected(_on_hazard_activated):
+			_hazard_manager.hazard_activated.disconnect(_on_hazard_activated)
+		if _hazard_manager.hazard_deactivated.is_connected(_on_hazard_deactivated):
+			_hazard_manager.hazard_deactivated.disconnect(_on_hazard_deactivated)
+		if _hazard_manager.arc_deflected.is_connected(_on_arc_deflected):
+			_hazard_manager.arc_deflected.disconnect(_on_arc_deflected)
 
 
 func _on_left_goal_body_entered(body: Node2D) -> void:
@@ -867,7 +879,9 @@ func _on_hazard_state_changed(state_name: String, status_info: Dictionary) -> vo
 	if _hud != null and _hazard_manager != null and _hazard_manager.is_enabled():
 		_hud.update_hazard_status(status_info)
 		if state == MatchState.PLAYING and state_name == "WARNING":
-			_hud.show_hazard_banner("! POWER SURGE WARNING !", Color(1.0, 0.85, 0.16, 1))
+			var haz_type := str(status_info.get("hazard_type", _hazard_manager.get_hazard_type()))
+			var warn_msg := "! CONDUIT WARNING !" if haz_type == "arc_discharge" else "! POWER SURGE WARNING !"
+			_hud.show_hazard_banner(warn_msg, Color(1.0, 0.85, 0.16, 1))
 
 
 func _on_surge_started(_cycle_number: int, multiplier: float) -> void:
@@ -879,6 +893,21 @@ func _on_surge_started(_cycle_number: int, multiplier: float) -> void:
 func _on_surge_ended(_cycle_number: int) -> void:
 	if _hud != null and state == MatchState.PLAYING:
 		_hud.show_hazard_banner("SURGE ENDED · NORMAL SPEED", Color(0.203922, 0.827451, 0.6, 1))
+
+
+func _on_hazard_activated(hazard_type: String, _cycle_number: int, _zone_rect: Rect2) -> void:
+	if _hud != null and state == MatchState.PLAYING and hazard_type == "arc_discharge":
+		_hud.show_hazard_banner("ARC DISCHARGE ACTIVE!", Color(0.18, 0.92, 1.0, 1))
+
+
+func _on_hazard_deactivated(hazard_type: String, _cycle_number: int) -> void:
+	if _hud != null and state == MatchState.PLAYING and hazard_type == "arc_discharge":
+		_hud.show_hazard_banner("GRID RECOVERING", Color(0.203922, 0.827451, 0.6, 1))
+
+
+func _on_arc_deflected(_contact_pos: Vector2, _new_direction: Vector2, _cycle_number: int) -> void:
+	if _hud != null and state == MatchState.PLAYING:
+		_hud.show_hazard_banner("ARC DEFLECTION!", Color(1.0, 0.86, 0.16, 1))
 
 
 func _on_menu_pressed() -> void:
