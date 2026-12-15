@@ -1,12 +1,13 @@
 extends SceneTree
-## Focused headless verification suite for Stage 4F-5A:
+## Focused headless verification suite for Stage 4F-5A & 4F-5B:
 ## World 2: THE POWER PLANT — Playable Foundation, 10 Power Plant theme profiles,
-## honest planned-level gating (2-2..2-10), and Level 2-1 (COLD START) Rally Acceleration.
+## honest planned-level gating (2-3..2-10), Level 2-1 (COLD START) Rally Acceleration,
+## and Level 2-2 (LIVE WIRE) Clean Victory + curated Power-Up introduction.
 ## Run with: godot --headless --path . --script res://tests/test_world_2.gd
 
 const MAIN_SCENE_PATH := "res://scenes/main/main.tscn"
 const PONG_MATCH_SCENE_PATH := "res://scenes/game/pong_match.tscn"
-const TEST_SAVE_PATH := "user://test_world2_stage4f5a.json"
+const TEST_SAVE_PATH := "user://test_world2_stage4f5.json"
 const TEST_COMPAT_SAVE_PATH := "user://test_world2_compat.json"
 const MatchControllerScript := preload("res://scripts/game/match_controller.gd")
 
@@ -23,10 +24,11 @@ func _run_all_tests() -> void:
 		and _test_world2_ten_theme_profiles_and_reduced_effects()
 		and _test_level_2_1_rally_accel_ramp_cap_and_reset()
 		and _test_rally_accel_pause_restart_end_composition_and_isolation()
+		and _test_level_2_2_live_wire_gameplay_powerups_and_objective()
 	)
 	_cleanup_save_files()
 	if passed:
-		print("All Stage 4F-5A World 2 Power Plant & Cold Start tests passed.")
+		print("All Stage 4F-5A & 4F-5B World 2 Power Plant, Cold Start & Live Wire tests passed.")
 	quit(0 if passed else 1)
 
 
@@ -82,12 +84,36 @@ func _test_world2_catalog_and_planned_levels() -> bool:
 			push_error("Expected World 2 level %d environment '%s', got '%s'." % [idx + 1, WorldThemeCatalog.WORLD_2_ENVIRONMENT_IDS[idx], lvl.environment_id])
 			return false
 		if idx == 0:
-			if lvl.is_placeholder or not lvl.has_rally_acceleration():
-				push_error("Level 2-1 (COLD START) must be playable and enable rally acceleration.")
+			if lvl.is_placeholder or not lvl.has_rally_acceleration() or lvl.is_powerups_enabled():
+				push_error("Level 2-1 (COLD START) must be playable, enable rally acceleration, and keep power-ups off.")
 				return false
+		elif idx == 1:
+			if lvl.is_placeholder or lvl.has_rally_acceleration() or not lvl.is_powerups_enabled():
+				push_error("Level 2-2 (LIVE WIRE) must be playable, enable power-ups, and leave rally acceleration off.")
+				return false
+			if lvl.get_opponent_name() != "WIRE SENTRY" or lvl.target_score != 5 or lvl.difficulty != 5:
+				push_error("Level 2-2 (LIVE WIRE) identity/target_score mismatch.")
+				return false
+			var l2_obj := lvl.get_objective_data()
+			if l2_obj == null or l2_obj.objective_type != CampaignObjectiveData.ObjectiveType.CLEAN_VICTORY or l2_obj.max_opponent_score != 3:
+				push_error("Level 2-2 (LIVE WIRE) must use CLEAN VICTORY with max_opponent_score == 3.")
+				return false
+			var l2_pu := lvl.get_powerup_config()
+			var expected_pool := ["speed_boost", "energy_ball", "energy_shield", "paddle_boost"]
+			var actual_pool: Array = l2_pu.get("allowed_types", [])
+			if not is_equal_approx(float(l2_pu["spawn_probability"]), 0.42) or not is_equal_approx(float(l2_pu["spawn_cooldown"]), 8.0) or int(l2_pu["max_simultaneous_pickups"]) != 1:
+				push_error("Level 2-2 power-up timing/cap mismatch: %s" % str(l2_pu))
+				return false
+			if actual_pool.size() != expected_pool.size():
+				push_error("Level 2-2 allowed_types count mismatch: %s" % str(actual_pool))
+				return false
+			for req_id in expected_pool:
+				if not actual_pool.has(req_id):
+					push_error("Level 2-2 missing required power-up '%s'." % req_id)
+					return false
 		else:
 			if not lvl.is_placeholder:
-				push_error("Planned World 2 level %s must remain is_placeholder == true in Stage 4F-5A." % lvl.level_id)
+				push_error("Planned World 2 level %s must remain is_placeholder == true in Stage 4F-5B." % lvl.level_id)
 				return false
 
 	var l10 := manager.get_level("w2_l10")
@@ -135,7 +161,7 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		push_error("Completing w1_l10 must unlock world_02 and w2_l01.")
 		return false
 
-	# 2. Verify Main / WorldSelect / LevelSelect flow into World 2, PLANNED gating, and Level 2-1 completion feedback.
+	# 2. Verify Main / WorldSelect / LevelSelect flow into World 2, PLANNED gating (2-3..2-10), and 2-1 -> 2-2 progression.
 	var main_packed := load(MAIN_SCENE_PATH) as PackedScene
 	if main_packed == null:
 		push_error("Failed loading Main scene.")
@@ -144,9 +170,9 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 	root.add_child(main_node)
 	var nav_mgr: CampaignManager = main_node.configure_campaign_save_path(TEST_COMPAT_SAVE_PATH)
 
-	# Planned levels must never be launchable even if unlocked in data.
-	if main_node.show_campaign_match("w2_l02") or main_node.show_campaign_match("w2_l10"):
-		push_error("Planned levels w2_l02..w2_l10 must not be launchable through Main.show_campaign_match().")
+	# Locked w2_l02 (before clearing 2-1) and planned w2_l03..w2_l10 must not be launchable.
+	if main_node.show_campaign_match("w2_l02") or main_node.show_campaign_match("w2_l03") or main_node.show_campaign_match("w2_l10"):
+		push_error("Locked w2_l02 and planned w2_l03..w2_l10 must not be launchable through Main.show_campaign_match().")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -169,14 +195,20 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 	var level_select := main_node.get_active_screen() as LevelSelect
 	var l1_btn := level_select.get_level_button("w2_l01")
 	var l2_btn := level_select.get_level_button("w2_l02")
+	var l3_btn := level_select.get_level_button("w2_l03")
 	var l10_btn := level_select.get_level_button("w2_l10")
 	if l1_btn == null or l1_btn.disabled or not l1_btn.text.contains("COLD START"):
 		push_error("Expected w2_l01 (COLD START) button enabled in World 2 LevelSelect.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if l2_btn == null or not l2_btn.disabled or not l2_btn.text.contains("[PLANNED]"):
-		push_error("Expected w2_l02 button disabled and marked [PLANNED].")
+	if l2_btn == null or not l2_btn.disabled or not l2_btn.text.contains("[LOCKED]"):
+		push_error("Expected w2_l02 button disabled and marked [LOCKED] before clearing 2-1.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if l3_btn == null or not l3_btn.disabled or not l3_btn.text.contains("[PLANNED]"):
+		push_error("Expected w2_l03 button disabled and marked [PLANNED].")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -185,8 +217,8 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if level_select.select_level_slot("w2_l02"):
-		push_error("Planned level w2_l02 must not be selectable in LevelSelect.")
+	if level_select.select_level_slot("w2_l02") or level_select.select_level_slot("w2_l03"):
+		push_error("Locked w2_l02 and planned w2_l03 must not be selectable in LevelSelect before 2-1 is cleared.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -204,28 +236,104 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		main_node.free()
 		return false
 
-	# Winning w2_l01 clears it and shows planned status for next stage instead of falsely claiming it is playable.
+	# Winning w2_l01 clears it and unlocks w2_l02 (LIVE WIRE).
 	for _p in range(w2_match.target_score):
 		_advance_to_playing(w2_match)
 		w2_match.score_point(true)
-	if not nav_mgr.is_level_completed("w2_l01"):
-		push_error("Winning w2_l01 must record completion in CampaignManager.")
+	if not nav_mgr.is_level_completed("w2_l01") or not nav_mgr.is_level_unlocked("w2_l02"):
+		push_error("Winning w2_l01 must record completion and unlock w2_l02 in CampaignManager.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
 	var hud := w2_match.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
 	var res_obj := hud.get_node_or_null("%ResultObjectiveLabel") as Label if hud != null else null
-	if res_obj == null or not res_obj.text.contains("PLANNED"):
-		push_error("Expected MatchHUD completion result after w2_l01 to label next stage w2_l02 as PLANNED.")
+	if res_obj == null or not res_obj.text.contains("UNLOCKED: W2-L02"):
+		push_error("Expected MatchHUD completion result after w2_l01 to show UNLOCKED: W2-L02, got '%s'." % (res_obj.text if res_obj != null else "<null>"))
 		root.remove_child(main_node)
 		main_node.free()
 		return false
 
-	# Verify planned stage 2-2 remains blocked even after clearing 2-1.
+	# Return to LevelSelect -> w2_l01 replayable, w2_l02 unlocked & selectable, w2_l03 still [PLANNED].
 	w2_match.exit_to_menu_requested.emit()
 	level_select = main_node.get_active_screen() as LevelSelect
-	if level_select.get_level_button("w2_l01").disabled or not level_select.get_level_button("w2_l02").disabled or level_select.select_level_slot("w2_l02"):
-		push_error("After clearing 2-1, w2_l01 must remain replayable while planned w2_l02 stays disabled.")
+	if level_select.get_level_button("w2_l01").disabled or level_select.get_level_button("w2_l02").disabled or not level_select.get_level_button("w2_l03").disabled:
+		push_error("After clearing 2-1, w2_l01 and w2_l02 must be enabled while planned w2_l03 stays disabled.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not level_select.select_level_slot("w2_l02") or level_select.select_level_slot("w2_l03"):
+		push_error("Expected w2_l02 selectable and planned w2_l03 unselectable after clearing 2-1.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	var sel_opp := level_select.get_node_or_null("%SelectedOpponentLabel") as Label
+	var sel_obj := level_select.get_node_or_null("%SelectedObjectiveLabel") as Label
+	if sel_opp == null or not sel_opp.text.contains("WIRE SENTRY") or sel_obj == null or not sel_obj.text.contains("CLEAN VICTORY") or not sel_obj.text.contains("POWER-UPS ACTIVE"):
+		push_error("LevelSelect details for w2_l02 did not present WIRE SENTRY, CLEAN VICTORY, and POWER-UPS ACTIVE.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Launch Level 2-2 (LIVE WIRE)
+	if not level_select.play_selected_level():
+		push_error("Expected unlocked w2_l02 (LIVE WIRE) to launch from LevelSelect.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	var l2_match := main_node.get_active_screen() as MatchController
+	if l2_match == null or l2_match.campaign_level_id != "w2_l02" or l2_match.opponent_name != "WIRE SENTRY" or l2_match.get_active_environment_id() != "w2_live_wire":
+		push_error("Expected PongMatch configured for w2_l02 (WIRE SENTRY / w2_live_wire).")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Winning 5-4 fails Clean Victory (max AI 3) -> must NOT complete w2_l02.
+	for _a in range(4):
+		_advance_to_playing(l2_match)
+		l2_match.score_point(false)
+	for _p in range(5):
+		_advance_to_playing(l2_match)
+		l2_match.score_point(true)
+	if nav_mgr.is_level_completed("w2_l02"):
+		push_error("Winning w2_l02 5-4 must fail Clean Victory (AI <= 3) and not mark level complete.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Restart and win 5-3 -> clears w2_l02 cleanly and reports w2_l03 as PLANNED.
+	l2_match.start_new_match()
+	for _a in range(3):
+		_advance_to_playing(l2_match)
+		l2_match.score_point(false)
+	for _p in range(5):
+		_advance_to_playing(l2_match)
+		l2_match.score_point(true)
+	if not nav_mgr.is_level_completed("w2_l02"):
+		push_error("Winning w2_l02 5-3 must satisfy Clean Victory (AI <= 3) and record completion.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	var l2_hud := l2_match.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
+	var l2_res_obj := l2_hud.get_node_or_null("%ResultObjectiveLabel") as Label if l2_hud != null else null
+	if l2_res_obj == null or not l2_res_obj.text.contains("OBJECTIVE COMPLETE") or not l2_res_obj.text.contains("PLANNED"):
+		push_error("Expected MatchHUD after clearing w2_l02 to show OBJECTIVE COMPLETE and next stage w2_l03 as PLANNED.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Verify w2_l02 stays replayable while planned 2-3..2-10 remain blocked.
+	l2_match.exit_to_menu_requested.emit()
+	level_select = main_node.get_active_screen() as LevelSelect
+	var cleared_l2_btn := level_select.get_level_button("w2_l02")
+	if cleared_l2_btn == null or cleared_l2_btn.disabled or not cleared_l2_btn.text.contains("[CLEARED]"):
+		push_error("Cleared w2_l02 must remain enabled, replayable, and marked [CLEARED].")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not level_select.get_level_button("w2_l03").disabled or level_select.select_level_slot("w2_l03") or main_node.show_campaign_match("w2_l03"):
+		push_error("Planned level w2_l03 must remain disabled and unlaunchable after clearing w2_l02.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -534,3 +642,170 @@ func _test_rally_accel_pause_restart_end_composition_and_isolation() -> bool:
 	root.remove_child(match_node)
 	match_node.free()
 	return true
+
+
+func _test_level_2_2_live_wire_gameplay_powerups_and_objective() -> bool:
+	var manager := CampaignManager.new(TEST_SAVE_PATH)
+	var world_2 := manager.get_world("world_02")
+	var level_2_2 := manager.get_level("w2_l02")
+	if world_2 == null or level_2_2 == null:
+		push_error("Missing world_02 or w2_l02 in CampaignManager.")
+		return false
+
+	var match_packed := load(PONG_MATCH_SCENE_PATH) as PackedScene
+	var match_node := match_packed.instantiate() as MatchController
+	root.add_child(match_node)
+	match_node.configure_campaign_level(world_2, level_2_2)
+
+	var ai_pad := match_node.get_node_or_null("AIPaddle") as AIPaddle
+	var p_pad := match_node.get_node_or_null("PlayerPaddle") as PlayerPaddle
+	var ball := match_node.get_node_or_null("Ball") as Ball
+	var arena := match_node.get_node_or_null("Arena") as Arena
+	var pu_mgr := match_node.get_power_up_manager()
+	var hud := match_node.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
+
+	if ai_pad == null or p_pad == null or ball == null or arena == null or pu_mgr == null:
+		push_error("Missing core gameplay nodes in PongMatch for w2_l02.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 1. Verify exact Level 2-2 AI & Ball difficulty tuning and rally acceleration isolation.
+	if not is_equal_approx(ai_pad.max_speed, 206.0) or not is_equal_approx(ai_pad.reaction_smoothing, 9.0) or not is_equal_approx(ai_pad.reaction_dead_zone, 9.5):
+		push_error("Level 2-2 AI speed/smoothing/dead_zone mismatch.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ai_pad.reaction_delay, 0.05) or not is_equal_approx(ai_pad.prediction_accuracy, 0.32) or not is_equal_approx(ai_pad.mistake_probability, 0.06):
+		push_error("Level 2-2 AI delay/prediction/mistake mismatch.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.starting_speed, 214.0) or not is_equal_approx(ball.speed_increment, 10.0) or ball.is_rally_acceleration_enabled():
+		push_error("Level 2-2 ball tuning mismatch or rally acceleration unexpectedly enabled.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 2. Verify PowerUpManager configuration & allowed pool enforcement.
+	var allowed_pool: Array[String] = ["speed_boost", "energy_ball", "energy_shield", "paddle_boost"]
+	if not pu_mgr.is_enabled() or not pu_mgr.visible or pu_mgr._max_simultaneous_pickups != 1:
+		push_error("Level 2-2 must enable PowerUpManager with max_simultaneous_pickups == 1.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(pu_mgr._spawn_probability, 0.42) or not is_equal_approx(pu_mgr._spawn_cooldown, 8.0) or pu_mgr._allowed_types.size() != allowed_pool.size():
+		push_error("Level 2-2 PowerUpManager timing/pool config mismatch.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	for id_str in allowed_pool:
+		if not pu_mgr._allowed_types.has(id_str):
+			push_error("PowerUpManager missing allowed type '%s' for w2_l02." % id_str)
+			root.remove_child(match_node)
+			match_node.free()
+			return false
+
+	_advance_to_playing(match_node)
+	for _sample in range(20):
+		pu_mgr.clear_all()
+		var spawned := pu_mgr.spawn_random_pickup()
+		if spawned == null or spawned.get_data() == null or not allowed_pool.has(spawned.get_data().power_up_id):
+			push_error("Level 2-2 spawned unexpected power-up outside allowed pool: %s" % (spawned.get_data().power_up_id if spawned != null and spawned.get_data() != null else "<null>"))
+			root.remove_child(match_node)
+			match_node.free()
+			return false
+		if pu_mgr.spawn_random_pickup() != null:
+			push_error("Level 2-2 must cap simultaneous arena pickups to 1.")
+			root.remove_child(match_node)
+			match_node.free()
+			return false
+	pu_mgr.clear_all()
+
+	# 3. Verify all 4 allowed power-up effects activate, pause, expire, and clean up cleanly.
+	var boost_eff := pu_mgr.activate_power_up("paddle_boost", -1)
+	var spd_eff := pu_mgr.activate_power_up("speed_boost", -1)
+	var energy_eff := pu_mgr.activate_power_up("energy_ball", -1)
+	var shield_eff := pu_mgr.activate_power_up("energy_shield", -1)
+	if boost_eff == null or spd_eff == null or energy_eff == null or shield_eff == null:
+		push_error("Failed activating one of w2_l02's 4 allowed power-ups.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(p_pad.get_speed_multiplier(), 1.35) or not ball.is_energy_ball_enabled() or not pu_mgr.has_active_shield(-1):
+		push_error("Level 2-2 active power-up effects did not apply to paddle/ball/shield.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	var rem_before_pause := boost_eff.remaining_seconds
+	match_node.pause_match()
+	match_node.step_match(4.0)
+	if not is_equal_approx(boost_eff.remaining_seconds, rem_before_pause):
+		push_error("Pausing w2_l02 must freeze active power-up timers.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.resume_match()
+
+	# 4. Clean Victory objective early-fail trigger at AI == 4 (> 3 max) & clean 5-3 pass.
+	for _a in range(4):
+		_advance_to_playing(match_node)
+		match_node.score_point(false)
+	var obj_ev := match_node.get_objective_evaluator()
+	var live_status := obj_ev.get_live_status(match_node.player_score, match_node.ai_score)
+	if not bool(live_status.get("early_failed", false)):
+		push_error("Expected w2_l02 Clean Victory to mark early failure as soon as AI scores 4.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	for _p in range(5):
+		_advance_to_playing(match_node)
+		match_node.score_point(true)
+	if bool(match_node.get_last_objective_report().get("level_cleared", true)):
+		push_error("Expected 5-4 score on w2_l02 to fail Clean Victory.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Restart clears power-ups & resets Clean Victory cleanly, then 5-3 clears.
+	match_node.start_new_match()
+	if not pu_mgr.get_active_effects().is_empty() or not pu_mgr.get_active_pickups().is_empty() or not is_equal_approx(p_pad.get_speed_multiplier(), 1.0) or ball.is_energy_ball_enabled():
+		push_error("Restarting w2_l02 must clear all power-ups and restore multipliers.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	for _a in range(3):
+		_advance_to_playing(match_node)
+		match_node.score_point(false)
+	for _p in range(5):
+		_advance_to_playing(match_node)
+		match_node.score_point(true)
+	var pass_report := match_node.get_last_objective_report()
+	if not bool(pass_report.get("level_cleared", false)) or not bool(pass_report.get("objective_completed", false)):
+		push_error("Expected 5-3 win on w2_l02 to pass Clean Victory (AI <= 3).")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 5. Quick Match isolation & World 1 preservation spot-check.
+	match_node.configure_quick_match()
+	var pu_hud_lbl := hud.get_node_or_null("%PowerUpHudLabel") as Label if hud != null else null
+	if pu_mgr.is_enabled() or pu_mgr.visible or (pu_hud_lbl != null and pu_hud_lbl.visible):
+		push_error("Switching from w2_l02 to Quick Match leaked power-up state.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	var w1_l10 := manager.get_level("w1_l10")
+	if w1_l10 == null or w1_l10.is_powerups_enabled() or w1_l10.boss_id != "xeno_orb":
+		push_error("World 1 Level 10 XENO-ORB contract must remain untouched.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	root.remove_child(match_node)
+	match_node.free()
+	return true
+

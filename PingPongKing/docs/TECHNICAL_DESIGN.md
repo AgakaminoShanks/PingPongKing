@@ -125,10 +125,18 @@ Do not create placeholder folders or empty systems without a purpose.
 ### Stage 4F-5A — World 2: THE POWER PLANT (Playable Foundation)
 - **Campaign Registration & Honest Planned-Level Gating (`CampaignCatalog`, `CampaignManager`, `LevelSelect`, `Main`, `MatchHUD`)**:
   - `world_02` is active as `"The Power Plant"` (`theme_id = "the_power_plant"`, `placeholder = false`), unlocking only after clearing `w1_l10` while preserving all World 1 progression and `SAVE_VERSION = 1` save compatibility.
-  - All 10 level identities (`COLD START` .. `VOLTBERUS — BOSS`) are registered. Only `w2_l01` (`COLD START`) is playable (`is_placeholder = false`); `w2_l02..w2_l10` remain `is_placeholder = true`, display `[PLANNED]`, cannot be selected or launched, and are reported cleanly as `NEXT STAGE (...): PLANNED` after clearing `w2_l01`.
+  - All 10 level identities (`COLD START` .. `VOLTBERUS — BOSS`) are registered. Level `w2_l01` (`COLD START`) introduces World 2 with rally acceleration enabled.
 - **Reusable Rally-Speed Progression (`CampaignLevelData`, `Ball`, `MatchController`)**:
   - `CampaignLevelData.rally_acceleration_config` configures `enabled`, `start_delay_seconds`, `accel_per_second`, `max_multiplier`, `max_speed_cap`, and electric visual colors (`primary_color`, `secondary_color`).
   - `Ball` steps active rally time only during `_physics_process(delta)` when `_active == true`, scaling `_get_ramped_base_speed()` up to `max_speed_cap` without permanently mutating `_current_speed`. Composes cleanly with Power-Up (`_speed_multiplier`) and Boss (`_boss_zone_speed_multiplier`, `_boss_ball_speed_multiplier`) channels, freezes on `pause_match()`, resets on `score_point()`/`launch_serve()`/`reset_to_center()`/restart/match end, and renders a restrained electric trail & glow honoring `reduced_effects`. Quick Match and World 1 remain completely isolated (`enabled: false`).
 - **World 2 Industrial Presentation (`WorldThemeCatalog`, `WorldThemeObjects`)**:
   - Defines 10 distinct Power Plant environment profiles (`w2_cold_start`..`w2_voltberus_chamber`) using the `"power_plant"` background mode and reusable industrial machinery primitives (`power_generators`, `power_conduits`, `tesla_coils`, `warning_beacons`, `voltberus_chamber`) behind dark steel courts with electric yellow & cyan accents.
+
+### Stage 4F-5B — World 2: LIVE WIRE (Second Playable Level)
+- **Level 2-2 Activation & Progression (`CampaignCatalog`)**:
+  - `w2_l02` (`LIVE WIRE`) is activated (`placeholder = false`) against `WIRE SENTRY` on the `w2_live_wire` environment profile (`target_score = 5`, `difficulty = 5`), unlocking upon clearing `w2_l01` (`COLD START`).
+  - `w2_l03` (`POWER SURGE`) through `w2_l10` (`VOLTBERUS — BOSS`) remain `is_placeholder = true`, marked `[PLANNED]`, and unselectable/unlaunchable.
+- **Clean Victory & Curated Power-Up Introduction (`CampaignObjectiveEvaluator`, `PowerUpManager`)**:
+  - Uses `CampaignObjectiveData.ObjectiveType.CLEAN_VICTORY` (`max_opponent_score = 3`), failing early if the AI reaches 4 points and awarding completion on a First-to-5 victory with `AI <= 3`.
+  - Enables `PowerUpManager` (`spawn_probability = 0.42`, `spawn_cooldown = 8.0`, `max_simultaneous_pickups = 1`) restricted to `["speed_boost", "energy_ball", "energy_shield", "paddle_boost"]`, preserving existing lifecycle, stacking/refresh, pause freeze, and restart/match-end cleanup rules. Quick Match and World 1 remain unaffected.
 
