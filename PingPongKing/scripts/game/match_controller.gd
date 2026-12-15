@@ -52,6 +52,7 @@ var _has_explicit_config: bool = false
 var _pending_opponent_config: Dictionary = {}
 var _pending_powerup_config: Dictionary = {"enabled": false}
 var _pending_rally_accel_config: Dictionary = {"enabled": false}
+var _pending_env_mechanic_config: Dictionary = {"enabled": false}
 var _pending_boss_id: String = ""
 var _reduced_effects: bool = false
 var _match_result_emitted: bool = false
@@ -78,6 +79,7 @@ var _right_goal: Area2D
 var _theme_renderer: WorldThemeRenderer
 var _power_up_manager: PowerUpManager
 var _boss_manager: BossManager
+var _hazard_manager: EnvironmentHazardManager
 var _visual_nodes: Dictionary = {}
 
 
@@ -88,6 +90,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _hazard_manager != null:
+		_hazard_manager.clear_all()
 	_disconnect_signals()
 
 
@@ -110,6 +114,7 @@ func configure_quick_match() -> void:
 	_pending_opponent_config = {}
 	_pending_powerup_config = {"enabled": false}
 	_pending_rally_accel_config = {"enabled": false}
+	_pending_env_mechanic_config = {"enabled": false}
 	_pending_boss_id = ""
 	_has_explicit_config = true
 	if is_node_ready() and _arena != null and _player_paddle != null and _ai_paddle != null and _ball != null:
@@ -140,6 +145,7 @@ func configure_campaign_level(world_data: CampaignWorldData, level_data: Campaig
 	_pending_opponent_config = level_data.opponent_config.duplicate(true)
 	_pending_powerup_config = level_data.get_powerup_config()
 	_pending_rally_accel_config = level_data.get_rally_acceleration_config()
+	_pending_env_mechanic_config = level_data.get_environment_mechanic_config()
 	_pending_boss_id = level_data.boss_id
 	_has_explicit_config = true
 	if is_node_ready() and _arena != null and _player_paddle != null and _ai_paddle != null and _ball != null:
@@ -168,6 +174,10 @@ func get_power_up_manager() -> PowerUpManager:
 
 func get_boss_manager() -> BossManager:
 	return _boss_manager
+
+
+func get_environment_hazard_manager() -> EnvironmentHazardManager:
+	return _hazard_manager
 
 
 func get_active_boss_profile() -> Dictionary:
@@ -201,6 +211,8 @@ func set_reduced_effects(enabled: bool) -> void:
 		_power_up_manager.set_reduced_effects(enabled)
 	if _boss_manager != null:
 		_boss_manager.set_reduced_effects(enabled)
+	if _hazard_manager != null:
+		_hazard_manager.set_reduced_effects(enabled)
 	if _ai_paddle != null:
 		_ai_paddle.set_reduced_effects(enabled)
 	if _ball != null:
@@ -229,6 +241,7 @@ func get_campaign_context() -> Dictionary:
 		"objective_data": _active_objective_data.to_dict() if _active_objective_data != null else {},
 		"powerup_config": _pending_powerup_config.duplicate(true),
 		"rally_acceleration_config": _pending_rally_accel_config.duplicate(true),
+		"environment_mechanic_config": _pending_env_mechanic_config.duplicate(true),
 	}
 
 
@@ -241,7 +254,8 @@ func setup_dependencies(
 	left_goal: Area2D = null,
 	right_goal: Area2D = null,
 	power_up_manager: PowerUpManager = null,
-	boss_manager: BossManager = null
+	boss_manager: BossManager = null,
+	hazard_manager: EnvironmentHazardManager = null
 ) -> void:
 	_disconnect_signals()
 	_arena = arena
@@ -255,6 +269,8 @@ func setup_dependencies(
 		_power_up_manager = power_up_manager
 	if boss_manager != null:
 		_boss_manager = boss_manager
+	if hazard_manager != null:
+		_hazard_manager = hazard_manager
 	_connect_signals()
 
 
@@ -294,6 +310,7 @@ func start_new_match() -> void:
 		if _ball != null:
 			_ball.reset_power_up_modifiers()
 			_ball.reset_boss_modifiers()
+			_ball.reset_environment_modifier()
 			_ball.configure_rally_acceleration(_pending_rally_accel_config if match_mode == MatchMode.CAMPAIGN_MATCH else {"enabled": false})
 			_ball.configure(_arena)
 			_ball.set_active(false)
@@ -307,8 +324,12 @@ func start_new_match() -> void:
 		_power_up_manager.set_boss_manager(_boss_manager if boss_data != null else null)
 		_power_up_manager.configure(_arena, _player_paddle, _ai_paddle, _ball, pu_cfg, _reduced_effects)
 
+	var haz_cfg: Dictionary = _pending_env_mechanic_config if match_mode == MatchMode.CAMPAIGN_MATCH else {"enabled": false}
+	var haz_enabled := bool(haz_cfg.get("enabled", false))
+
 	if _hud != null:
 		_hud.set_boss_encounter(boss_data)
+		_hud.set_hazard_enabled(haz_enabled, str(haz_cfg.get("display_name", "POWER GRID SURGE")))
 		_hud.set_opponent_name(opponent_name, target_score)
 		_hud.set_scores(player_score, ai_score)
 		_hud.set_paused_visible(false)
@@ -325,6 +346,13 @@ func start_new_match() -> void:
 		_boss_manager.configure(boss_data, _arena, _player_paddle, _ai_paddle, _ball, _power_up_manager, _reduced_effects)
 	elif _ai_paddle != null:
 		_ai_paddle.set_boss_visual_profile({})
+
+	if _hazard_manager != null:
+		_hazard_manager.configure(_arena, _ball, _theme_renderer, haz_cfg, _reduced_effects)
+		if _hud != null and _hazard_manager.is_enabled():
+			_hud.update_hazard_status(_hazard_manager.get_status_dict())
+	elif _theme_renderer != null:
+		_theme_renderer.clear_hazard_visuals()
 
 	score_changed.emit(player_score, ai_score)
 	_enter_serve_state()
@@ -406,6 +434,8 @@ func pause_match() -> void:
 		_power_up_manager.set_paused(true)
 	if _boss_manager != null:
 		_boss_manager.set_paused(true)
+	if _hazard_manager != null:
+		_hazard_manager.set_paused(true)
 	if _hud != null:
 		_hud.set_paused_visible(true)
 
@@ -419,6 +449,8 @@ func resume_match() -> void:
 		_power_up_manager.set_paused(false)
 	if _boss_manager != null:
 		_boss_manager.set_paused(false)
+	if _hazard_manager != null:
+		_hazard_manager.set_paused(false)
 	_set_state(_state_before_pause)
 	if state == MatchState.PLAYING:
 		if _ball != null:
@@ -436,6 +468,11 @@ func score_point(player_scored: bool) -> void:
 	if _ball != null:
 		_ball.set_active(false)
 		_ball.reset_rally_acceleration_state()
+		_ball.reset_environment_modifier()
+	if _hazard_manager != null:
+		_hazard_manager.on_point_scored()
+		if _hud != null and _hazard_manager.is_enabled():
+			_hud.update_hazard_status(_hazard_manager.get_status_dict())
 	if _player_paddle != null:
 		_player_paddle.set_input_enabled(false)
 	if _ai_paddle != null:
@@ -514,11 +551,16 @@ func _finalize_match_end(player_won_match: bool) -> void:
 			_ai_paddle.reset_boss_modifiers()
 		if _ball != null:
 			_ball.reset_boss_modifiers()
+	if _hazard_manager != null:
+		_hazard_manager.clear_all()
+	elif _ball != null:
+		_ball.reset_environment_modifier()
 	_set_state(MatchState.PLAYER_WON if outcome_success else MatchState.PLAYER_LOST)
 	if _hud != null:
 		_hud.hide_center_banner()
 		_hud.clear_powerups()
 		_hud.clear_boss_hud()
+		_hud.clear_hazard_hud()
 		_hud.show_match_result(outcome_success, player_score, ai_score)
 		if match_mode == MatchMode.CAMPAIGN_MATCH:
 			_hud.set_campaign_result_details(_last_objective_report)
@@ -541,6 +583,8 @@ func step_match(delta: float) -> void:
 				_power_up_manager.step_powerups(delta, false)
 			if _boss_manager != null:
 				_boss_manager.step_boss(delta, false)
+			if _hazard_manager != null:
+				_hazard_manager.step_hazards(delta, false)
 			_state_timer -= delta
 			if _hud != null:
 				_hud.show_serve_countdown(maxf(_state_timer, 0.0), _next_serve_dir)
@@ -553,6 +597,10 @@ func step_match(delta: float) -> void:
 				_power_up_manager.step_powerups(delta, true)
 			if _boss_manager != null:
 				_boss_manager.step_boss(delta, true)
+			if _hazard_manager != null:
+				_hazard_manager.step_hazards(delta, true)
+				if _hud != null and _hazard_manager.is_enabled():
+					_hud.update_hazard_status(_hazard_manager.get_status_dict())
 			if match_mode == MatchMode.CAMPAIGN_MATCH and _objective_evaluator.is_configured():
 				var step_res := _objective_evaluator.step(delta, true)
 				if _hud != null:
@@ -566,6 +614,8 @@ func step_match(delta: float) -> void:
 				_power_up_manager.step_powerups(delta, false)
 			if _boss_manager != null:
 				_boss_manager.step_boss(delta, false)
+			if _hazard_manager != null:
+				_hazard_manager.step_hazards(delta, false)
 			_state_timer -= delta
 			if _state_timer <= 0.0:
 				_enter_serve_state()
@@ -650,6 +700,7 @@ func _bind_scene_nodes() -> void:
 	_theme_renderer = get_node_or_null("Arena/WorldThemeRenderer") as WorldThemeRenderer
 	_power_up_manager = get_node_or_null("Arena/PowerUpManager") as PowerUpManager
 	_boss_manager = get_node_or_null("Arena/BossManager") as BossManager
+	_hazard_manager = get_node_or_null("Arena/EnvironmentHazardManager") as EnvironmentHazardManager
 	_visual_nodes = {
 		"outer_backdrop": get_node_or_null("Arena/OuterBackdrop") as ColorRect,
 		"playfield": get_node_or_null("Arena/PlayfieldFill") as ColorRect,
@@ -662,7 +713,7 @@ func _bind_scene_nodes() -> void:
 		"ai_paddle": get_node_or_null("AIPaddle/Visual") as ColorRect,
 		"ball": get_node_or_null("Ball/Visual") as ColorRect,
 	}
-	setup_dependencies(arena, player_paddle, ai_paddle, ball, hud, left_goal, right_goal, _power_up_manager, _boss_manager)
+	setup_dependencies(arena, player_paddle, ai_paddle, ball, hud, left_goal, right_goal, _power_up_manager, _boss_manager, _hazard_manager)
 
 
 func _connect_signals() -> void:
@@ -699,6 +750,13 @@ func _connect_signals() -> void:
 			_boss_manager.ability_telegraphed.connect(_on_boss_ability_telegraphed)
 		if not _boss_manager.ability_countered.is_connected(_on_boss_ability_countered):
 			_boss_manager.ability_countered.connect(_on_boss_ability_countered)
+	if _hazard_manager != null:
+		if not _hazard_manager.hazard_state_changed.is_connected(_on_hazard_state_changed):
+			_hazard_manager.hazard_state_changed.connect(_on_hazard_state_changed)
+		if not _hazard_manager.surge_started.is_connected(_on_surge_started):
+			_hazard_manager.surge_started.connect(_on_surge_started)
+		if not _hazard_manager.surge_ended.is_connected(_on_surge_ended):
+			_hazard_manager.surge_ended.connect(_on_surge_ended)
 
 
 func _disconnect_signals() -> void:
@@ -735,6 +793,13 @@ func _disconnect_signals() -> void:
 			_boss_manager.ability_telegraphed.disconnect(_on_boss_ability_telegraphed)
 		if _boss_manager.ability_countered.is_connected(_on_boss_ability_countered):
 			_boss_manager.ability_countered.disconnect(_on_boss_ability_countered)
+	if _hazard_manager != null:
+		if _hazard_manager.hazard_state_changed.is_connected(_on_hazard_state_changed):
+			_hazard_manager.hazard_state_changed.disconnect(_on_hazard_state_changed)
+		if _hazard_manager.surge_started.is_connected(_on_surge_started):
+			_hazard_manager.surge_started.disconnect(_on_surge_started)
+		if _hazard_manager.surge_ended.is_connected(_on_surge_ended):
+			_hazard_manager.surge_ended.disconnect(_on_surge_ended)
 
 
 func _on_left_goal_body_entered(body: Node2D) -> void:
@@ -796,6 +861,24 @@ func _on_boss_ability_countered(ability_data: BossAbilityData) -> void:
 	if _hud != null and ability_data != null:
 		var verb := str(ability_data.counter_params.get("counter_banner_verb", "DISPERSED"))
 		_hud.show_boss_banner("%s %s!" % [ability_data.display_name, verb], Color(0.133, 0.827, 0.933, 1))
+
+
+func _on_hazard_state_changed(state_name: String, status_info: Dictionary) -> void:
+	if _hud != null and _hazard_manager != null and _hazard_manager.is_enabled():
+		_hud.update_hazard_status(status_info)
+		if state == MatchState.PLAYING and state_name == "WARNING":
+			_hud.show_hazard_banner("! POWER SURGE WARNING !", Color(1.0, 0.85, 0.16, 1))
+
+
+func _on_surge_started(_cycle_number: int, multiplier: float) -> void:
+	if _hud != null and state == MatchState.PLAYING:
+		var pct := int(round((multiplier - 1.0) * 100.0))
+		_hud.show_hazard_banner("POWER SURGE · +%d%% BALL SPEED" % pct, Color(0.18, 0.92, 1.0, 1))
+
+
+func _on_surge_ended(_cycle_number: int) -> void:
+	if _hud != null and state == MatchState.PLAYING:
+		_hud.show_hazard_banner("SURGE ENDED · NORMAL SPEED", Color(0.203922, 0.827451, 0.6, 1))
 
 
 func _on_menu_pressed() -> void:

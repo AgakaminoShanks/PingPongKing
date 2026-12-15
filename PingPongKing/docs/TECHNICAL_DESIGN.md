@@ -140,3 +140,11 @@ Do not create placeholder folders or empty systems without a purpose.
   - Uses `CampaignObjectiveData.ObjectiveType.CLEAN_VICTORY` (`max_opponent_score = 3`), failing early if the AI reaches 4 points and awarding completion on a First-to-5 victory with `AI <= 3`.
   - Enables `PowerUpManager` (`spawn_probability = 0.42`, `spawn_cooldown = 8.0`, `max_simultaneous_pickups = 1`) restricted to `["speed_boost", "energy_ball", "energy_shield", "paddle_boost"]`, preserving existing lifecycle, stacking/refresh, pause freeze, and restart/match-end cleanup rules. Quick Match and World 1 remain unaffected.
 
+### Stage 4F-5C — World 2: POWER SURGE (Third Playable Level)
+- **Level 2-3 Activation & Progression (`CampaignCatalog`, `CampaignLevelData`)**:
+  - `w2_l03` (`POWER SURGE`) is activated (`placeholder = false`) against `SURGE REGULATOR` on `w2_power_surge` (`target_score = 5`, `difficulty = 5`, `TIMED_VICTORY` 70s limit), unlocking upon clearing `w2_l02` (`LIVE WIRE`). Levels `w2_l04` (`CONDUIT BREAK`) through `w2_l10` (`VOLTBERUS — BOSS`) remain `is_placeholder = true` (`[PLANNED]`).
+- **Power Grid Surge Environmental Mechanic (`EnvironmentHazardManager`, `Ball`)**:
+  - `EnvironmentHazardManager` (`scripts/game/environment_hazard_manager.gd`) executes the data-driven 4-state cycle `NORMAL (8.0s initial) -> WARNING (1.5s) -> SURGE (2.5s) -> RECOVERY (7.0s) -> NORMAL -> WARNING...` strictly during `MatchState.PLAYING`, freezing across `READY_SERVE`, `POINT_SCORED`, and `PAUSED`, resetting cleanly on point transitions, match end, restart, and exit/Quick Match switches.
+  - `Ball` adds an independent composable `_environment_speed_multiplier` channel (`set_environment_speed_multiplier()` / `reset_environment_modifier()`) that applies the idempotent `1.15x` Surge speed boost without compounding across cycles or clobbering Power-Up, Boss Zone, Boss Ball Modifier (`electric_rail`), or Rally Acceleration channels.
+  - `WorldThemeRenderer` / `WorldThemeObjects` and `MatchHUD` (`%HazardStatusLabel` + toast banners) illuminate conduits, generators, and perimeter borders during `WARNING`/`SURGE` while honoring `reduced_effects` and keeping gameplay readability unobstructed.
+

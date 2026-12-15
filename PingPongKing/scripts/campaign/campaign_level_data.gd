@@ -33,6 +33,7 @@ enum ObjectiveType {
 @export var opponent_config: Dictionary = {}
 @export var powerup_config: Dictionary = {}
 @export var rally_acceleration_config: Dictionary = {}
+@export var environment_mechanic_config: Dictionary = {}
 @export var boss_id: String = ""
 @export var required_level_ids: Array[String] = []
 @export var is_placeholder: bool = false
@@ -124,6 +125,26 @@ func has_rally_acceleration() -> bool:
 	return bool(rally_acceleration_config.get("enabled", false))
 
 
+func get_environment_mechanic_config() -> Dictionary:
+	var enabled := bool(environment_mechanic_config.get("enabled", false))
+	return {
+		"enabled": enabled,
+		"hazard_type": str(environment_mechanic_config.get("hazard_type", "power_grid_surge" if enabled else "")),
+		"display_name": str(environment_mechanic_config.get("display_name", "POWER GRID SURGE")),
+		"initial_delay": maxf(float(environment_mechanic_config.get("initial_delay", 8.0)), 0.5),
+		"warning_duration": maxf(float(environment_mechanic_config.get("warning_duration", 1.5)), 0.2),
+		"surge_duration": maxf(float(environment_mechanic_config.get("surge_duration", 2.5)), 0.2),
+		"recovery_duration": maxf(float(environment_mechanic_config.get("recovery_duration", 7.0)), 0.5),
+		"ball_speed_multiplier": clampf(float(environment_mechanic_config.get("ball_speed_multiplier", 1.15 if enabled else 1.0)), 0.5, 1.75),
+		"primary_color": environment_mechanic_config.get("primary_color", Color(1.0, 0.88, 0.16, 1.0)),
+		"secondary_color": environment_mechanic_config.get("secondary_color", Color(0.18, 0.92, 1.0, 1.0)),
+	}
+
+
+func has_environment_mechanic() -> bool:
+	return bool(environment_mechanic_config.get("enabled", false))
+
+
 func has_boss() -> bool:
 	return not boss_id.is_empty()
 
@@ -157,6 +178,7 @@ func get_gameplay_config() -> Dictionary:
 		"objective_data": obj.to_dict() if obj != null else {},
 		"powerup_config": get_powerup_config(),
 		"rally_acceleration_config": get_rally_acceleration_config(),
+		"environment_mechanic_config": get_environment_mechanic_config(),
 	}
 
 

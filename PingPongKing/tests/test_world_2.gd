@@ -1,8 +1,9 @@
 extends SceneTree
-## Focused headless verification suite for Stage 4F-5A & 4F-5B:
+## Focused headless verification suite for Stage 4F-5A, 4F-5B & 4F-5C:
 ## World 2: THE POWER PLANT — Playable Foundation, 10 Power Plant theme profiles,
-## honest planned-level gating (2-3..2-10), Level 2-1 (COLD START) Rally Acceleration,
-## and Level 2-2 (LIVE WIRE) Clean Victory + curated Power-Up introduction.
+## honest planned-level gating (2-4..2-10), Level 2-1 (COLD START) Rally Acceleration,
+## Level 2-2 (LIVE WIRE) Clean Victory + Power-Ups, and Level 2-3 (POWER SURGE)
+## Timed Victory + Power Grid Surge environmental cycle.
 ## Run with: godot --headless --path . --script res://tests/test_world_2.gd
 
 const MAIN_SCENE_PATH := "res://scenes/main/main.tscn"
@@ -25,10 +26,11 @@ func _run_all_tests() -> void:
 		and _test_level_2_1_rally_accel_ramp_cap_and_reset()
 		and _test_rally_accel_pause_restart_end_composition_and_isolation()
 		and _test_level_2_2_live_wire_gameplay_powerups_and_objective()
+		and _test_level_2_3_power_surge_cycle_pause_cleanup_and_compat()
 	)
 	_cleanup_save_files()
 	if passed:
-		print("All Stage 4F-5A & 4F-5B World 2 Power Plant, Cold Start & Live Wire tests passed.")
+		print("All Stage 4F-5A, 4F-5B & 4F-5C World 2 Power Plant, Cold Start, Live Wire & Power Surge tests passed.")
 	quit(0 if passed else 1)
 
 
@@ -84,12 +86,12 @@ func _test_world2_catalog_and_planned_levels() -> bool:
 			push_error("Expected World 2 level %d environment '%s', got '%s'." % [idx + 1, WorldThemeCatalog.WORLD_2_ENVIRONMENT_IDS[idx], lvl.environment_id])
 			return false
 		if idx == 0:
-			if lvl.is_placeholder or not lvl.has_rally_acceleration() or lvl.is_powerups_enabled():
-				push_error("Level 2-1 (COLD START) must be playable, enable rally acceleration, and keep power-ups off.")
+			if lvl.is_placeholder or not lvl.has_rally_acceleration() or lvl.is_powerups_enabled() or lvl.has_environment_mechanic():
+				push_error("Level 2-1 (COLD START) must be playable, enable rally acceleration, and keep power-ups/hazards off.")
 				return false
 		elif idx == 1:
-			if lvl.is_placeholder or lvl.has_rally_acceleration() or not lvl.is_powerups_enabled():
-				push_error("Level 2-2 (LIVE WIRE) must be playable, enable power-ups, and leave rally acceleration off.")
+			if lvl.is_placeholder or lvl.has_rally_acceleration() or not lvl.is_powerups_enabled() or lvl.has_environment_mechanic():
+				push_error("Level 2-2 (LIVE WIRE) must be playable, enable power-ups, and leave rally acceleration/hazards off.")
 				return false
 			if lvl.get_opponent_name() != "WIRE SENTRY" or lvl.target_score != 5 or lvl.difficulty != 5:
 				push_error("Level 2-2 (LIVE WIRE) identity/target_score mismatch.")
@@ -111,9 +113,44 @@ func _test_world2_catalog_and_planned_levels() -> bool:
 				if not actual_pool.has(req_id):
 					push_error("Level 2-2 missing required power-up '%s'." % req_id)
 					return false
+		elif idx == 2:
+			if lvl.is_placeholder or lvl.has_rally_acceleration() or lvl.is_powerups_enabled() or not lvl.has_environment_mechanic():
+				push_error("Level 2-3 (POWER SURGE) must be playable, enable environment mechanic, and leave rally acceleration/power-ups off.")
+				return false
+			if lvl.get_opponent_name() != "SURGE REGULATOR" or lvl.target_score != 5 or lvl.difficulty != 5:
+				push_error("Level 2-3 (POWER SURGE) identity/target_score mismatch.")
+				return false
+			var l3_gp := lvl.get_gameplay_config()
+			if (
+				not is_equal_approx(float(l3_gp["ai_max_speed"]), 214.0)
+				or not is_equal_approx(float(l3_gp["ai_reaction_smoothing"]), 9.4)
+				or not is_equal_approx(float(l3_gp["ai_dead_zone"]), 9.0)
+				or not is_equal_approx(float(l3_gp["ai_reaction_delay"]), 0.05)
+				or not is_equal_approx(float(l3_gp["ai_prediction_accuracy"]), 0.36)
+				or not is_equal_approx(float(l3_gp["ai_mistake_probability"]), 0.05)
+				or not is_equal_approx(float(l3_gp["ball_starting_speed"]), 220.0)
+				or not is_equal_approx(float(l3_gp["ball_speed_increment"]), 11.0)
+			):
+				push_error("Level 2-3 (POWER SURGE) gameplay tuning mismatch: %s" % str(l3_gp))
+				return false
+			var l3_obj := lvl.get_objective_data()
+			if l3_obj == null or l3_obj.objective_type != CampaignObjectiveData.ObjectiveType.TIMED_VICTORY or not is_equal_approx(l3_obj.time_limit_seconds, 70.0):
+				push_error("Level 2-3 (POWER SURGE) must use TIMED VICTORY with 70s limit.")
+				return false
+			var l3_env := lvl.get_environment_mechanic_config()
+			if (
+				str(l3_env["hazard_type"]) != "power_grid_surge"
+				or not is_equal_approx(float(l3_env["initial_delay"]), 8.0)
+				or not is_equal_approx(float(l3_env["warning_duration"]), 1.5)
+				or not is_equal_approx(float(l3_env["surge_duration"]), 2.5)
+				or not is_equal_approx(float(l3_env["recovery_duration"]), 7.0)
+				or not is_equal_approx(float(l3_env["ball_speed_multiplier"]), 1.15)
+			):
+				push_error("Level 2-3 power_grid_surge config mismatch: %s" % str(l3_env))
+				return false
 		else:
 			if not lvl.is_placeholder:
-				push_error("Planned World 2 level %s must remain is_placeholder == true in Stage 4F-5B." % lvl.level_id)
+				push_error("Planned World 2 level %s must remain is_placeholder == true in Stage 4F-5C." % lvl.level_id)
 				return false
 
 	var l10 := manager.get_level("w2_l10")
@@ -170,9 +207,9 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 	root.add_child(main_node)
 	var nav_mgr: CampaignManager = main_node.configure_campaign_save_path(TEST_COMPAT_SAVE_PATH)
 
-	# Locked w2_l02 (before clearing 2-1) and planned w2_l03..w2_l10 must not be launchable.
-	if main_node.show_campaign_match("w2_l02") or main_node.show_campaign_match("w2_l03") or main_node.show_campaign_match("w2_l10"):
-		push_error("Locked w2_l02 and planned w2_l03..w2_l10 must not be launchable through Main.show_campaign_match().")
+	# Locked w2_l02/w2_l03 (before clearing prerequisites) and planned w2_l04..w2_l10 must not be launchable.
+	if main_node.show_campaign_match("w2_l02") or main_node.show_campaign_match("w2_l03") or main_node.show_campaign_match("w2_l04") or main_node.show_campaign_match("w2_l10"):
+		push_error("Locked w2_l02/w2_l03 and planned w2_l04..w2_l10 must not be launchable through Main.show_campaign_match().")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -196,6 +233,7 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 	var l1_btn := level_select.get_level_button("w2_l01")
 	var l2_btn := level_select.get_level_button("w2_l02")
 	var l3_btn := level_select.get_level_button("w2_l03")
+	var l4_btn := level_select.get_level_button("w2_l04")
 	var l10_btn := level_select.get_level_button("w2_l10")
 	if l1_btn == null or l1_btn.disabled or not l1_btn.text.contains("COLD START"):
 		push_error("Expected w2_l01 (COLD START) button enabled in World 2 LevelSelect.")
@@ -207,8 +245,13 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if l3_btn == null or not l3_btn.disabled or not l3_btn.text.contains("[PLANNED]"):
-		push_error("Expected w2_l03 button disabled and marked [PLANNED].")
+	if l3_btn == null or not l3_btn.disabled or not l3_btn.text.contains("[LOCKED]"):
+		push_error("Expected playable w2_l03 button disabled and marked [LOCKED] before clearing 2-2.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if l4_btn == null or not l4_btn.disabled or not l4_btn.text.contains("[PLANNED]"):
+		push_error("Expected w2_l04 button disabled and marked [PLANNED].")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -217,8 +260,8 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if level_select.select_level_slot("w2_l02") or level_select.select_level_slot("w2_l03"):
-		push_error("Locked w2_l02 and planned w2_l03 must not be selectable in LevelSelect before 2-1 is cleared.")
+	if level_select.select_level_slot("w2_l02") or level_select.select_level_slot("w2_l03") or level_select.select_level_slot("w2_l04"):
+		push_error("Locked w2_l02/w2_l03 and planned w2_l04 must not be selectable in LevelSelect before prerequisites are cleared.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -253,16 +296,16 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		main_node.free()
 		return false
 
-	# Return to LevelSelect -> w2_l01 replayable, w2_l02 unlocked & selectable, w2_l03 still [PLANNED].
+	# Return to LevelSelect -> w2_l01 replayable, w2_l02 unlocked & selectable, w2_l03 locked, w2_l04 [PLANNED].
 	w2_match.exit_to_menu_requested.emit()
 	level_select = main_node.get_active_screen() as LevelSelect
-	if level_select.get_level_button("w2_l01").disabled or level_select.get_level_button("w2_l02").disabled or not level_select.get_level_button("w2_l03").disabled:
-		push_error("After clearing 2-1, w2_l01 and w2_l02 must be enabled while planned w2_l03 stays disabled.")
+	if level_select.get_level_button("w2_l01").disabled or level_select.get_level_button("w2_l02").disabled or not level_select.get_level_button("w2_l03").disabled or not level_select.get_level_button("w2_l04").disabled:
+		push_error("After clearing 2-1, w2_l01 and w2_l02 must be enabled while locked w2_l03 and planned w2_l04 stay disabled.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if not level_select.select_level_slot("w2_l02") or level_select.select_level_slot("w2_l03"):
-		push_error("Expected w2_l02 selectable and planned w2_l03 unselectable after clearing 2-1.")
+	if not level_select.select_level_slot("w2_l02") or level_select.select_level_slot("w2_l03") or level_select.select_level_slot("w2_l04"):
+		push_error("Expected w2_l02 selectable and locked w2_l03 / planned w2_l04 unselectable after clearing 2-1.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -301,7 +344,7 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		main_node.free()
 		return false
 
-	# Restart and win 5-3 -> clears w2_l02 cleanly and reports w2_l03 as PLANNED.
+	# Restart and win 5-3 -> clears w2_l02 cleanly and unlocks playable w2_l03 (POWER SURGE).
 	l2_match.start_new_match()
 	for _a in range(3):
 		_advance_to_playing(l2_match)
@@ -309,21 +352,21 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 	for _p in range(5):
 		_advance_to_playing(l2_match)
 		l2_match.score_point(true)
-	if not nav_mgr.is_level_completed("w2_l02"):
-		push_error("Winning w2_l02 5-3 must satisfy Clean Victory (AI <= 3) and record completion.")
+	if not nav_mgr.is_level_completed("w2_l02") or not nav_mgr.is_level_unlocked("w2_l03"):
+		push_error("Winning w2_l02 5-3 must satisfy Clean Victory (AI <= 3) and unlock w2_l03.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
 
 	var l2_hud := l2_match.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
 	var l2_res_obj := l2_hud.get_node_or_null("%ResultObjectiveLabel") as Label if l2_hud != null else null
-	if l2_res_obj == null or not l2_res_obj.text.contains("OBJECTIVE COMPLETE") or not l2_res_obj.text.contains("PLANNED"):
-		push_error("Expected MatchHUD after clearing w2_l02 to show OBJECTIVE COMPLETE and next stage w2_l03 as PLANNED.")
+	if l2_res_obj == null or not l2_res_obj.text.contains("OBJECTIVE COMPLETE") or not l2_res_obj.text.contains("UNLOCKED: W2-L03"):
+		push_error("Expected MatchHUD after clearing w2_l02 to show OBJECTIVE COMPLETE and UNLOCKED: W2-L03, got '%s'." % (l2_res_obj.text if l2_res_obj != null else "<null>"))
 		root.remove_child(main_node)
 		main_node.free()
 		return false
 
-	# Verify w2_l02 stays replayable while planned 2-3..2-10 remain blocked.
+	# Verify w2_l02 stays replayable, w2_l03 is [OPEN] & playable, and planned 2-4..2-10 remain blocked.
 	l2_match.exit_to_menu_requested.emit()
 	level_select = main_node.get_active_screen() as LevelSelect
 	var cleared_l2_btn := level_select.get_level_button("w2_l02")
@@ -332,8 +375,85 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if not level_select.get_level_button("w2_l03").disabled or level_select.select_level_slot("w2_l03") or main_node.show_campaign_match("w2_l03"):
-		push_error("Planned level w2_l03 must remain disabled and unlaunchable after clearing w2_l02.")
+	var open_l3_btn := level_select.get_level_button("w2_l03")
+	if open_l3_btn == null or open_l3_btn.disabled or not open_l3_btn.text.contains("[OPEN]"):
+		push_error("Unlocked w2_l03 must be enabled and marked [OPEN] after clearing w2_l02.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not level_select.select_level_slot("w2_l03"):
+		push_error("Expected unlocked w2_l03 to be selectable in LevelSelect.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	var sel_l3_opp := level_select.get_node_or_null("%SelectedOpponentLabel") as Label
+	var sel_l3_obj := level_select.get_node_or_null("%SelectedObjectiveLabel") as Label
+	if sel_l3_opp == null or not sel_l3_opp.text.contains("SURGE REGULATOR") or sel_l3_obj == null or not sel_l3_obj.text.contains("TIMED VICTORY") or not sel_l3_obj.text.contains("POWER GRID SURGE"):
+		push_error("LevelSelect details for w2_l03 did not present SURGE REGULATOR, TIMED VICTORY, and POWER GRID SURGE.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not level_select.get_level_button("w2_l04").disabled or level_select.select_level_slot("w2_l04") or main_node.show_campaign_match("w2_l04"):
+		push_error("Planned level w2_l04 must remain disabled and unlaunchable after clearing w2_l02.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Launch Level 2-3 (POWER SURGE), test Timed Victory timeout fail and timely win completion.
+	if not level_select.play_selected_level():
+		push_error("Expected unlocked w2_l03 (POWER SURGE) to launch from LevelSelect.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	var l3_match := main_node.get_active_screen() as MatchController
+	if l3_match == null or l3_match.campaign_level_id != "w2_l03" or l3_match.opponent_name != "SURGE REGULATOR" or l3_match.get_active_environment_id() != "w2_power_surge":
+		push_error("Expected PongMatch configured for w2_l03 (SURGE REGULATOR / w2_power_surge).")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Exceeding 70s active time limit fails Timed Victory without marking w2_l03 completed.
+	_advance_to_playing(l3_match)
+	l3_match.step_match(70.5)
+	if l3_match.state != MatchControllerScript.MatchState.PLAYER_LOST or nav_mgr.is_level_completed("w2_l03"):
+		push_error("Expiring 70s TIMED VICTORY limit on w2_l03 must fail match without recording completion.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Restart and win 5-2 within 70s -> completes w2_l03 and reports w2_l04 as PLANNED.
+	l3_match.start_new_match()
+	for _a in range(2):
+		_advance_to_playing(l3_match)
+		l3_match.score_point(false)
+	for _p in range(5):
+		_advance_to_playing(l3_match)
+		l3_match.score_point(true)
+	if not nav_mgr.is_level_completed("w2_l03"):
+		push_error("Winning w2_l03 5-2 within 70s must satisfy TIMED VICTORY and record completion.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	var l3_hud := l3_match.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
+	var l3_res_obj := l3_hud.get_node_or_null("%ResultObjectiveLabel") as Label if l3_hud != null else null
+	if l3_res_obj == null or not l3_res_obj.text.contains("OBJECTIVE COMPLETE") or not l3_res_obj.text.contains("NEXT STAGE (W2-L04): PLANNED"):
+		push_error("Expected MatchHUD after clearing w2_l03 to show OBJECTIVE COMPLETE and NEXT STAGE (W2-L04): PLANNED, got '%s'." % (l3_res_obj.text if l3_res_obj != null else "<null>"))
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Verify w2_l03 remains replayable while planned 2-4..2-10 remain blocked.
+	l3_match.exit_to_menu_requested.emit()
+	level_select = main_node.get_active_screen() as LevelSelect
+	var cleared_l3_btn := level_select.get_level_button("w2_l03")
+	if cleared_l3_btn == null or cleared_l3_btn.disabled or not cleared_l3_btn.text.contains("[CLEARED]"):
+		push_error("Cleared w2_l03 must remain enabled, replayable, and marked [CLEARED].")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not level_select.get_level_button("w2_l04").disabled or level_select.select_level_slot("w2_l04") or main_node.show_campaign_match("w2_l04"):
+		push_error("Planned level w2_l04 must remain disabled and unlaunchable after clearing w2_l03.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -801,6 +921,338 @@ func _test_level_2_2_live_wire_gameplay_powerups_and_objective() -> bool:
 	var w1_l10 := manager.get_level("w1_l10")
 	if w1_l10 == null or w1_l10.is_powerups_enabled() or w1_l10.boss_id != "xeno_orb":
 		push_error("World 1 Level 10 XENO-ORB contract must remain untouched.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	root.remove_child(match_node)
+	match_node.free()
+	return true
+
+
+func _test_level_2_3_power_surge_cycle_pause_cleanup_and_compat() -> bool:
+	var manager := CampaignManager.new(TEST_SAVE_PATH)
+	var world_1 := manager.get_world("world_01")
+	var level_1_1 := manager.get_level("w1_l01")
+	var world_2 := manager.get_world("world_02")
+	var level_2_3 := manager.get_level("w2_l03")
+	if world_2 == null or level_2_3 == null:
+		push_error("Missing world_02 or w2_l03 in CampaignManager.")
+		return false
+
+	var match_packed := load(PONG_MATCH_SCENE_PATH) as PackedScene
+	var match_node := match_packed.instantiate() as MatchController
+	root.add_child(match_node)
+	match_node.configure_campaign_level(world_2, level_2_3)
+
+	var ai_pad := match_node.get_node_or_null("AIPaddle") as AIPaddle
+	var ball := match_node.get_node_or_null("Ball") as Ball
+	var arena := match_node.get_node_or_null("Arena") as Arena
+	var hazard_mgr := match_node.get_environment_hazard_manager()
+	var theme_renderer := match_node.get_theme_renderer()
+	var pu_mgr := match_node.get_power_up_manager()
+	var hud := match_node.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
+	var haz_hud_lbl := hud.get_node_or_null("%HazardStatusLabel") as Label if hud != null else null
+
+	if ai_pad == null or ball == null or arena == null or hazard_mgr == null or theme_renderer == null:
+		push_error("Missing core nodes or EnvironmentHazardManager in PongMatch for w2_l03.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 1. Verify exact Level 2-3 AI & Ball tuning and disabled power-ups/rally accel.
+	if (
+		not is_equal_approx(ai_pad.max_speed, 214.0)
+		or not is_equal_approx(ai_pad.reaction_smoothing, 9.4)
+		or not is_equal_approx(ai_pad.reaction_dead_zone, 9.0)
+		or not is_equal_approx(ai_pad.reaction_delay, 0.05)
+		or not is_equal_approx(ai_pad.prediction_accuracy, 0.36)
+		or not is_equal_approx(ai_pad.mistake_probability, 0.05)
+	):
+		push_error("Level 2-3 AI tuning mismatch.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.starting_speed, 220.0) or not is_equal_approx(ball.speed_increment, 11.0):
+		push_error("Level 2-3 Ball tuning mismatch.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if ball.is_rally_acceleration_enabled() or (pu_mgr != null and pu_mgr.is_enabled()):
+		push_error("Level 2-3 must keep rally acceleration and power-ups disabled.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not hazard_mgr.is_enabled() or hazard_mgr.get_state_name() != "NORMAL" or not is_equal_approx(hazard_mgr.get_state_timer(), 8.0):
+		push_error("Level 2-3 must start EnvironmentHazardManager in NORMAL with 8.0s initial delay.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 2. Verify hazard timers do NOT tick during READY_SERVE before active gameplay begins.
+	match_node.step_match(match_node.serve_countdown_seconds * 0.5)
+	if hazard_mgr.get_state_name() != "NORMAL" or not is_equal_approx(hazard_mgr.get_state_timer(), 8.0):
+		push_error("Hazard timers must not advance during READY_SERVE countdown.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Record state transitions cleanly.
+	var state_trace: Array[String] = []
+	hazard_mgr.hazard_state_changed.connect(func(st_name: String, _info: Dictionary) -> void:
+		state_trace.append(st_name)
+	)
+
+	_advance_to_playing(match_node)
+	var base_speed := ball.get_effective_speed()
+	if not is_equal_approx(base_speed, 220.0) or not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0):
+		push_error("Expected initial active play speed == 220.0 with 1.0x environment multiplier.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Step 7.9s -> still NORMAL.
+	for _i in range(79):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "NORMAL" or not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0):
+		push_error("Expected NORMAL before 8.0s active gameplay elapsed.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Step +0.1s (8.0s total) -> transitions to WARNING (1.5s), ball speed still 1.0x, HUD & theme updated.
+	ball.global_position = arena.get_center()
+	match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "WARNING" or not is_equal_approx(hazard_mgr.get_state_timer(), 1.5):
+		push_error("Expected WARNING (1.5s) at 8.0s active gameplay, got %s (%.2fs)." % [hazard_mgr.get_state_name(), hazard_mgr.get_state_timer()])
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0):
+		push_error("WARNING phase must not yet boost ball speed.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if str(theme_renderer.get_hazard_visual_state().get("state_name", "")) != "WARNING":
+		push_error("Theme renderer did not receive WARNING hazard visual state.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if haz_hud_lbl == null or not haz_hud_lbl.visible or not haz_hud_lbl.text.contains("WARNING"):
+		push_error("MatchHUD did not display Surge WARNING status.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 3. Verify pause/resume freezes hazard timers mid-WARNING and mid-SURGE.
+	var warn_rem_before_pause := hazard_mgr.get_state_timer()
+	match_node.pause_match()
+	match_node.step_match(5.0)
+	if hazard_mgr.get_state_name() != "WARNING" or not is_equal_approx(hazard_mgr.get_state_timer(), warn_rem_before_pause):
+		push_error("Pause must freeze hazard state and timer.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.resume_match()
+
+	# Advance 1.5s -> enters SURGE (2.5s), applies 1.15x ball speed & energized visuals/HUD.
+	for _i in range(15):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "SURGE" or not is_equal_approx(hazard_mgr.get_state_timer(), 2.5):
+		push_error("Expected SURGE (2.5s) after 1.5s WARNING, got %s (%.2fs)." % [hazard_mgr.get_state_name(), hazard_mgr.get_state_timer()])
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.get_environment_speed_multiplier(), 1.15) or not is_equal_approx(ball.get_effective_speed(), 220.0 * 1.15):
+		push_error("Expected SURGE to apply 1.15x ball speed (253.0), got %.2fx / %.2f." % [ball.get_environment_speed_multiplier(), ball.get_effective_speed()])
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.velocity.length(), 220.0 * 1.15):
+		push_error("Ball.velocity did not sync immediately to 1.15x surge speed.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if str(theme_renderer.get_hazard_visual_state().get("state_name", "")) != "SURGE":
+		push_error("Theme renderer did not receive SURGE hazard visual state.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not haz_hud_lbl.text.contains("POWER SURGE") or not haz_hud_lbl.text.contains("+15%"):
+		push_error("MatchHUD did not display POWER SURGE +15%% status, got '%s'." % haz_hud_lbl.text)
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Pause mid-SURGE -> frozen.
+	var surge_rem := hazard_mgr.get_state_timer()
+	match_node.pause_match()
+	match_node.step_match(4.0)
+	if hazard_mgr.get_state_name() != "SURGE" or not is_equal_approx(hazard_mgr.get_state_timer(), surge_rem):
+		push_error("Pause mid-SURGE must freeze timer and state.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.resume_match()
+
+	# 4. Verify non-interference with Power-Up & Boss Ball Modifier channels during active SURGE.
+	ball.set_speed_multiplier(1.28)
+	if not is_equal_approx(ball.get_effective_speed(), minf(220.0 * 1.28 * 1.15, ball.get_effective_speed_ceiling())):
+		push_error("Power-up multiplier did not compose cleanly with active SURGE.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	ball.reset_power_up_modifiers()
+	if not is_equal_approx(ball.get_environment_speed_multiplier(), 1.15) or not is_equal_approx(ball.get_effective_speed(), 220.0 * 1.15):
+		push_error("Resetting power-up modifiers must NOT clobber active SURGE multiplier.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	ball.set_boss_ball_modifier(2.0, "electric_rail", Color(1.0, 0.88, 0.16, 1.0), true, 1)
+	if not is_equal_approx(ball.get_effective_speed(), minf(220.0 * 2.0 * 1.15, ball.get_effective_speed_ceiling())):
+		push_error("Boss Electric Rail modifier did not compose cleanly with active SURGE.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	ball.reset_boss_ball_modifier()
+	if not is_equal_approx(ball.get_environment_speed_multiplier(), 1.15) or not is_equal_approx(ball.get_effective_speed(), 220.0 * 1.15):
+		push_error("Resetting boss ball modifier must NOT clobber active SURGE multiplier.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 5. Complete 2.5s SURGE -> transitions to RECOVERY (7.0s), restores normal 1.0x speed & visuals.
+	for _i in range(25):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "RECOVERY" or not is_equal_approx(hazard_mgr.get_state_timer(), 7.0):
+		push_error("Expected RECOVERY (7.0s) after 2.5s SURGE, got %s (%.2fs)." % [hazard_mgr.get_state_name(), hazard_mgr.get_state_timer()])
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0) or not is_equal_approx(ball.get_effective_speed(), 220.0):
+		push_error("RECOVERY must restore normal 1.0x ball speed (220.0).")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 6. Complete 7.0s RECOVERY -> transitions RECOVERY -> NORMAL -> WARNING, then 1.5s -> SURGE Cycle 2 (no compounding).
+	for _i in range(70):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "WARNING":
+		push_error("Expected second WARNING cycle after 7.0s RECOVERY interval, got %s." % hazard_mgr.get_state_name())
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	for _i in range(15):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "SURGE" or hazard_mgr.get_surge_cycle_count() != 2:
+		push_error("Expected Cycle 2 SURGE, got state=%s cycle=%d." % [hazard_mgr.get_state_name(), hazard_mgr.get_surge_cycle_count()])
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.get_environment_speed_multiplier(), 1.15) or not is_equal_approx(ball.get_effective_speed(), 220.0 * 1.15):
+		push_error("Cycle 2 SURGE must remain exact 1.15x without compounding!")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	if state_trace != ["WARNING", "SURGE", "RECOVERY", "NORMAL", "WARNING", "SURGE"]:
+		push_error("Unexpected 4-state cycle transition trace: %s" % str(state_trace))
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 7. Point scored mid-SURGE immediately clears ball multiplier, enters RECOVERY, and freezes across POINT_SCORED + READY_SERVE.
+	match_node.score_point(true)
+	if hazard_mgr.get_state_name() != "RECOVERY" or not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0):
+		push_error("Scoring a point during SURGE must immediately clear ball multiplier and enter RECOVERY.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	var rec_rem := hazard_mgr.get_state_timer()
+	match_node.step_match(match_node.point_pause_seconds + match_node.serve_countdown_seconds * 0.5)
+	if not is_equal_approx(hazard_mgr.get_state_timer(), rec_rem):
+		push_error("Hazard timers must stay frozen during POINT_SCORED and READY_SERVE.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	_advance_to_playing(match_node)
+	for _i in range(70):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "WARNING":
+		push_error("Expected WARNING before testing point-scored-mid-warning reset.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.score_point(false)
+	if hazard_mgr.get_state_name() != "NORMAL" or not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0):
+		push_error("Scoring a point during WARNING must reset cleanly to NORMAL.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 8. Reduced effects mode preserves surge physics speed while updating theme quality cleanly.
+	_advance_to_playing(match_node)
+	match_node.set_reduced_effects(true)
+	for _i in range(95):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "SURGE" or not is_equal_approx(ball.get_environment_speed_multiplier(), 1.15) or theme_renderer.get_quality_mode() != WorldThemeData.QualityTier.REDUCED:
+		push_error("Reduced effects mode broke SURGE physics multiplier or quality tier.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.set_reduced_effects(false)
+
+	# 9. Restart clears active SURGE and restores NORMAL 1.0x state.
+	match_node.start_new_match()
+	if hazard_mgr.get_state_name() != "NORMAL" or not is_equal_approx(hazard_mgr.get_state_timer(), 8.0) or not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0):
+		push_error("Restarting w2_l03 must reset hazard cycle to NORMAL (8.0s) and clear ball modifier.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 10. Match end during active SURGE cleans up hazard manager, ball speed, HUD, and visuals.
+	_advance_to_playing(match_node)
+	for _i in range(95):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "SURGE":
+		push_error("Failed reaching SURGE before match end cleanup check.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	for _p in range(match_node.target_score):
+		_advance_to_playing(match_node)
+		match_node.score_point(true)
+	if hazard_mgr.is_enabled() or not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0) or bool(theme_renderer.get_hazard_visual_state().get("enabled", false)) or (haz_hud_lbl != null and haz_hud_lbl.visible):
+		push_error("Match end must fully disable hazard manager, reset ball multiplier, clear visuals, and hide HazardStatusLabel.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 11. Quick Match and World 1 isolation.
+	match_node.configure_quick_match()
+	_advance_to_playing(match_node)
+	match_node.step_match(10.0)
+	if hazard_mgr.is_enabled() or not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0) or (haz_hud_lbl != null and haz_hud_lbl.visible):
+		push_error("Quick Match leaked Power Grid Surge state.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	match_node.configure_campaign_level(world_1, level_1_1)
+	_advance_to_playing(match_node)
+	match_node.step_match(10.0)
+	if hazard_mgr.is_enabled() or not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0):
+		push_error("World 1 levels must remain completely isolated from Power Grid Surge.")
 		root.remove_child(match_node)
 		match_node.free()
 		return false

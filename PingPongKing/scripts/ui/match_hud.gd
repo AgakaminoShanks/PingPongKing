@@ -16,6 +16,7 @@ signal menu_pressed
 @onready var _powerup_toast_label: Label = %PowerUpToastLabel
 @onready var _powerup_hud_label: Label = %PowerUpHudLabel
 @onready var _boss_status_label: Label = %BossStatusLabel
+@onready var _hazard_status_label: Label = %HazardStatusLabel
 @onready var _center_banner: Label = %CenterBanner
 @onready var _pause_button: Button = %PauseButton
 @onready var _pause_overlay: Control = %PauseOverlay
@@ -38,6 +39,7 @@ var _objective_title: String = ""
 var _objective_desc: String = ""
 var _powerups_enabled: bool = false
 var _powerup_toast_timer: float = 0.0
+var _hazard_enabled: bool = false
 
 
 func _ready() -> void:
@@ -47,6 +49,7 @@ func _ready() -> void:
 	hide_center_banner()
 	clear_powerups()
 	clear_boss_hud()
+	clear_hazard_hud()
 	if _objective_hud_label != null:
 		_objective_hud_label.visible = false
 	if _result_objective_label != null:
@@ -260,6 +263,74 @@ func clear_boss_hud() -> void:
 	if _boss_status_label != null:
 		_boss_status_label.visible = false
 		_boss_status_label.text = ""
+
+
+func set_hazard_enabled(enabled: bool, display_name: String = "POWER GRID SURGE") -> void:
+	_hazard_enabled = enabled
+	if not enabled:
+		clear_hazard_hud()
+		return
+	if _hazard_status_label != null:
+		var has_boss_bar := _boss_status_label != null and _boss_status_label.visible
+		_hazard_status_label.offset_top = 96.0 if has_boss_bar else 81.0
+		_hazard_status_label.offset_bottom = 112.0 if has_boss_bar else 97.0
+		_hazard_status_label.text = "%s · GRID STABLE" % display_name
+		_hazard_status_label.add_theme_color_override("font_color", Color(0.580392, 0.82, 0.95, 1))
+		_hazard_status_label.visible = true
+
+
+func update_hazard_status(status: Dictionary) -> void:
+	if _hazard_status_label == null:
+		return
+	if status.is_empty() or not bool(status.get("enabled", false)):
+		clear_hazard_hud()
+		return
+	_hazard_enabled = true
+	var has_boss_bar := _boss_status_label != null and _boss_status_label.visible
+	_hazard_status_label.offset_top = 96.0 if has_boss_bar else 81.0
+	_hazard_status_label.offset_bottom = 112.0 if has_boss_bar else 97.0
+	var st_name := str(status.get("state_name", "NORMAL"))
+	var rem := float(status.get("remaining_seconds", 0.0))
+	var mult := float(status.get("multiplier", 1.0))
+	var pct := int(round((mult - 1.0) * 100.0))
+	match st_name:
+		"WARNING":
+			_hazard_status_label.text = "! SURGE WARNING %.1fS !" % rem
+			_hazard_status_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.16, 1))
+		"SURGE":
+			_hazard_status_label.text = "POWER SURGE %.1fS · +%d%% BALL SPEED" % [rem, pct]
+			_hazard_status_label.add_theme_color_override("font_color", Color(0.18, 0.92, 1.0, 1))
+		"RECOVERY":
+			_hazard_status_label.text = "GRID RECOVERY %.1fS · NORMAL SPEED" % rem
+			_hazard_status_label.add_theme_color_override("font_color", Color(0.203922, 0.827451, 0.6, 1))
+		_:
+			_hazard_status_label.text = "POWER GRID NORMAL · NEXT %.1fS" % rem
+			_hazard_status_label.add_theme_color_override("font_color", Color(0.580392, 0.82, 0.95, 1))
+	_hazard_status_label.visible = true
+
+
+func show_hazard_banner(message: String, color: Color = Color(1.0, 0.85, 0.16, 1)) -> void:
+	if _powerup_toast_label == null or not _hazard_enabled:
+		return
+	var trimmed := message.strip_edges()
+	if trimmed.is_empty():
+		return
+	_powerup_toast_label.text = trimmed
+	_powerup_toast_label.add_theme_color_override("font_color", color)
+	_powerup_toast_label.visible = true
+	_powerup_toast_timer = 1.4
+
+
+func clear_hazard_hud() -> void:
+	_hazard_enabled = false
+	if _hazard_status_label != null:
+		_hazard_status_label.visible = false
+		_hazard_status_label.text = ""
+	if not _powerups_enabled and _boss_display_name.is_empty():
+		_powerup_toast_timer = 0.0
+		if _powerup_toast_label != null:
+			_powerup_toast_label.visible = false
+			_powerup_toast_label.text = ""
 
 
 func set_opponent_name(opponent_name: String, target_score: int) -> void:

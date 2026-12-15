@@ -63,7 +63,8 @@ static func draw_decorations(
 	hull: Color,
 	colors: Dictionary,
 	anim_time: float,
-	quality_tier: int
+	quality_tier: int,
+	hazard_state: Dictionary = {}
 ) -> void:
 	if canvas == null or decorations.is_empty():
 		return
@@ -103,9 +104,9 @@ static func draw_decorations(
 			"alien_throne_dais":
 				_draw_alien_throne_dais(canvas, arena_rect, hull, accent_a, accent_b, anim_time)
 			"power_generators":
-				_draw_power_generators(canvas, arena_rect, hull, accent_a, accent_b, anim_time, obj, quality_tier)
+				_draw_power_generators(canvas, arena_rect, hull, accent_a, accent_b, anim_time, obj, quality_tier, hazard_state)
 			"power_conduits":
-				_draw_power_conduits(canvas, arena_rect, hull, accent_a, accent_b, anim_time, obj, quality_tier)
+				_draw_power_conduits(canvas, arena_rect, hull, accent_a, accent_b, anim_time, obj, quality_tier, hazard_state)
 			"tesla_coils":
 				_draw_tesla_coils(canvas, arena_rect, hull, accent_a, accent_b, anim_time, quality_tier)
 			"warning_beacons":
@@ -120,7 +121,8 @@ static func draw_lighting_layer(
 	lighting: Dictionary,
 	boss_profile: Dictionary,
 	anim_time: float,
-	quality_tier: int
+	quality_tier: int,
+	hazard_state: Dictionary = {}
 ) -> void:
 	if canvas == null or not bool(lighting.get("enabled", false)):
 		return
@@ -164,6 +166,9 @@ static func draw_lighting_layer(
 
 	if bool(boss_profile.get("enabled", false)):
 		_draw_boss_presentation_aura(canvas, arena_rect, boss_profile, anim_time, quality_tier)
+
+	if bool(hazard_state.get("enabled", false)):
+		_draw_hazard_lighting_overlay(canvas, arena_rect, hazard_state, anim_time, quality_tier)
 
 
 static func _draw_boss_presentation_aura(
@@ -531,11 +536,29 @@ static func _draw_power_generators(
 	accent_b: Color,
 	anim_time: float,
 	obj: Dictionary,
-	quality_tier: int
+	quality_tier: int,
+	hazard_state: Dictionary = {}
 ) -> void:
 	var pulse_rate := float(obj.get("pulse_rate", 2.0))
 	var active_alpha := float(obj.get("glow_alpha", 0.32))
 	var dim_mode := bool(obj.get("brownout", false))
+	var haz_name := str(hazard_state.get("state_name", "NORMAL")) if bool(hazard_state.get("enabled", false)) else "NORMAL"
+	var ring_col := accent_a
+	var core_col := accent_b
+	if haz_name == "WARNING":
+		var warn_col: Color = hazard_state.get("primary_color", Color(1.0, 0.88, 0.16, 1.0))
+		ring_col = warn_col
+		core_col = warn_col
+		active_alpha = minf(active_alpha + 0.18, 0.72)
+		pulse_rate *= 1.8
+	elif haz_name == "SURGE":
+		var surge_a: Color = hazard_state.get("primary_color", Color(1.0, 0.88, 0.16, 1.0))
+		var surge_b: Color = hazard_state.get("secondary_color", Color(0.18, 0.92, 1.0, 1.0))
+		ring_col = surge_b
+		core_col = surge_a
+		active_alpha = minf(active_alpha + 0.30, 0.85)
+		pulse_rate *= 2.4
+
 	var turbine_centers := [
 		Vector2(r.position.x + 68.0, r.position.y + 74.0),
 		Vector2(r.end.x - 68.0, r.position.y + 74.0),
@@ -546,13 +569,13 @@ static func _draw_power_generators(
 		var c: Vector2 = turbine_centers[idx]
 		var box := Rect2(c.x - 36.0, c.y - 24.0, 72.0, 48.0)
 		canvas.draw_rect(box, Color(hull.r, hull.g, hull.b, 0.56))
-		canvas.draw_rect(box, Color(accent_b.r, accent_b.g, accent_b.b, 0.22), false, 1.5)
-		var phase := 0.5 + 0.5 * sin(anim_time * pulse_rate + float(idx) * 0.9)
+		canvas.draw_rect(box, Color(core_col.r, core_col.g, core_col.b, 0.36 if haz_name == "SURGE" else 0.22), false, 1.5)
+		var phase := 0.5 if quality_tier == WorldThemeData.QualityTier.REDUCED else (0.5 + 0.5 * sin(anim_time * pulse_rate + float(idx) * 0.9))
 		if dim_mode and idx % 2 == 1:
 			phase *= 0.25
 		canvas.draw_circle(c, 16.0, Color(hull.r * 1.25, hull.g * 1.25, hull.b * 1.25, 0.72))
-		canvas.draw_arc(c, 15.0, 0.0, TAU, 16 if quality_tier == WorldThemeData.QualityTier.REDUCED else 24, Color(accent_a.r, accent_a.g, accent_a.b, active_alpha * (0.55 + 0.45 * phase)), 2.0)
-		canvas.draw_circle(c, 5.5, Color(accent_b.r, accent_b.g, accent_b.b, active_alpha * (0.6 + 0.4 * phase)))
+		canvas.draw_arc(c, 15.0, 0.0, TAU, 16 if quality_tier == WorldThemeData.QualityTier.REDUCED else 24, Color(ring_col.r, ring_col.g, ring_col.b, active_alpha * (0.55 + 0.45 * phase)), 2.2 if haz_name == "SURGE" else 2.0)
+		canvas.draw_circle(c, 6.0 if haz_name == "SURGE" else 5.5, Color(core_col.r, core_col.g, core_col.b, active_alpha * (0.6 + 0.4 * phase)))
 
 
 static func _draw_power_conduits(
@@ -563,15 +586,35 @@ static func _draw_power_conduits(
 	accent_b: Color,
 	anim_time: float,
 	obj: Dictionary,
-	quality_tier: int
+	quality_tier: int,
+	hazard_state: Dictionary = {}
 ) -> void:
 	var cy := r.get_center().y
 	var damaged := bool(obj.get("damaged", false))
+	var haz_name := str(hazard_state.get("state_name", "NORMAL")) if bool(hazard_state.get("enabled", false)) else "NORMAL"
+	var haz_primary: Color = hazard_state.get("primary_color", accent_a)
+	var haz_secondary: Color = hazard_state.get("secondary_color", accent_b)
 	var pipe_hull := Color(hull.r * 1.2, hull.g * 1.2, hull.b * 1.2, 0.68)
 	var bus_ys := [r.position.y + 44.0, cy - 110.0, cy + 110.0, r.end.y - 44.0]
+	var core_alpha := 0.26
+	var packet_speed_mult := 1.0
+	var core_height := 4.0
+	if haz_name == "WARNING":
+		var warn_pulse := 0.75 if quality_tier == WorldThemeData.QualityTier.REDUCED else (0.55 + 0.45 * sin(anim_time * 9.0))
+		core_alpha = 0.36 + 0.22 * warn_pulse
+		packet_speed_mult = 1.6
+	elif haz_name == "SURGE":
+		core_alpha = 0.56 if quality_tier == WorldThemeData.QualityTier.REDUCED else 0.68
+		packet_speed_mult = 2.4
+		core_height = 6.0
+
 	for i in range(bus_ys.size()):
 		var py: float = bus_ys[i]
 		var col := accent_a if i % 2 == 0 else accent_b
+		if haz_name == "WARNING":
+			col = haz_primary
+		elif haz_name == "SURGE":
+			col = haz_secondary if i % 2 == 0 else haz_primary
 		if damaged and i == 1:
 			# Split conduit gap representing broken industrial line.
 			canvas.draw_rect(Rect2(r.position.x + 14.0, py - 5.0, r.size.x * 0.36, 10.0), pipe_hull)
@@ -580,11 +623,54 @@ static func _draw_power_conduits(
 			canvas.draw_rect(Rect2(r.end.x - 18.0 - r.size.x * 0.34, py - 2.0, r.size.x * 0.34, 4.0), Color(col.r, col.g, col.b, 0.30))
 		else:
 			canvas.draw_rect(Rect2(r.position.x + 14.0, py - 5.0, r.size.x - 28.0, 10.0), pipe_hull)
-			canvas.draw_rect(Rect2(r.position.x + 18.0, py - 2.0, r.size.x - 36.0, 4.0), Color(col.r, col.g, col.b, 0.26))
+			canvas.draw_rect(Rect2(r.position.x + 18.0, py - core_height * 0.5, r.size.x - 36.0, core_height), Color(col.r, col.g, col.b, core_alpha))
 			if quality_tier != WorldThemeData.QualityTier.REDUCED:
-				var travel := fmod(anim_time * (110.0 + float(i) * 20.0) + float(i) * 60.0, maxf(r.size.x - 52.0, 16.0))
+				var travel := fmod(anim_time * (110.0 + float(i) * 20.0) * packet_speed_mult + float(i) * 60.0, maxf(r.size.x - 52.0, 16.0))
 				var px := r.position.x + 20.0 + travel if i % 2 == 0 else r.end.x - 34.0 - travel
-				canvas.draw_rect(Rect2(px, py - 2.5, 14.0, 5.0), Color(col.r, col.g, col.b, 0.52))
+				canvas.draw_rect(Rect2(px, py - 3.0, 18.0 if haz_name == "SURGE" else 14.0, 6.0 if haz_name == "SURGE" else 5.0), Color(col.r, col.g, col.b, 0.85 if haz_name == "SURGE" else 0.52))
+
+	if haz_name == "SURGE" and quality_tier != WorldThemeData.QualityTier.REDUCED:
+		# Subtle energized conduit junction arcs safely behind paddles and center path.
+		for jx in [r.position.x + 76.0, r.end.x - 84.0]:
+			canvas.draw_rect(Rect2(jx, r.position.y + 38.0, 6.0, r.size.y - 76.0), pipe_hull)
+			canvas.draw_line(Vector2(jx + 3.0, bus_ys[0]), Vector2(jx + 3.0, bus_ys[3]), Color(haz_secondary.r, haz_secondary.g, haz_secondary.b, 0.34), 2.0)
+			for py in bus_ys:
+				canvas.draw_rect(Rect2(jx - 3.0, py - 7.0, 12.0, 14.0), Color(haz_primary.r, haz_primary.g, haz_primary.b, 0.34))
+				canvas.draw_rect(Rect2(jx - 3.0, py - 7.0, 12.0, 14.0), Color(haz_secondary.r, haz_secondary.g, haz_secondary.b, 0.65), false, 1.2)
+
+
+static func _draw_hazard_lighting_overlay(
+	canvas: CanvasItem,
+	r: Rect2,
+	hazard_state: Dictionary,
+	anim_time: float,
+	quality_tier: int
+) -> void:
+	var haz_name := str(hazard_state.get("state_name", "NORMAL"))
+	if haz_name != "WARNING" and haz_name != "SURGE":
+		return
+	var primary: Color = hazard_state.get("primary_color", Color(1.0, 0.88, 0.16, 1.0))
+	var secondary: Color = hazard_state.get("secondary_color", Color(0.18, 0.92, 1.0, 1.0))
+	if haz_name == "WARNING":
+		var pulse := 0.72 if quality_tier == WorldThemeData.QualityTier.REDUCED else (0.55 + 0.45 * sin(anim_time * 10.0))
+		var strip_alpha := 0.24 * pulse
+		canvas.draw_rect(Rect2(r.position.x + 4.0, r.position.y + 2.0, r.size.x - 8.0, 6.0), Color(primary.r, primary.g, primary.b, strip_alpha))
+		canvas.draw_rect(Rect2(r.position.x + 4.0, r.end.y - 8.0, r.size.x - 8.0, 6.0), Color(primary.r, primary.g, primary.b, strip_alpha))
+	elif haz_name == "SURGE":
+		var band_alpha := 0.18 if quality_tier == WorldThemeData.QualityTier.REDUCED else 0.26
+		canvas.draw_rect(Rect2(r.position.x + 4.0, r.position.y + 2.0, r.size.x - 8.0, 10.0), Color(secondary.r, secondary.g, secondary.b, band_alpha))
+		canvas.draw_rect(Rect2(r.position.x + 4.0, r.end.y - 12.0, r.size.x - 8.0, 10.0), Color(secondary.r, secondary.g, secondary.b, band_alpha))
+		canvas.draw_rect(r, Color(primary.r, primary.g, primary.b, 0.04))
+		if quality_tier != WorldThemeData.QualityTier.REDUCED:
+			# Crisp perimeter arc lines along top/bottom walls keeping ball & paddle paths clear.
+			for edge_y in [r.position.y + 8.0, r.end.y - 8.0]:
+				var prev := Vector2(r.position.x + 20.0, edge_y)
+				for seg in range(1, 9):
+					var nx := r.position.x + 20.0 + (r.size.x - 40.0) * (float(seg) / 8.0)
+					var jitter := sin(anim_time * 18.0 + float(seg) * 2.1 + edge_y) * 3.5 if seg < 8 else 0.0
+					var nxt := Vector2(nx, edge_y + jitter)
+					canvas.draw_line(prev, nxt, Color(primary.r, primary.g, primary.b, 0.42), 1.6)
+					prev = nxt
 
 
 static func _draw_tesla_coils(

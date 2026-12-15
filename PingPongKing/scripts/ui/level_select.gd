@@ -258,6 +258,10 @@ func _update_selected_info() -> void:
 			obj_line += "\nBONUS: %s" % obj_data.get_bonus_description()
 		if level.has_rally_acceleration():
 			obj_line += " · [ENERGY ACCEL]"
+		if level.has_environment_mechanic():
+			var env_cfg := level.get_environment_mechanic_config()
+			var env_tag := str(env_cfg.get("display_name", "POWER SURGE")).to_upper()
+			obj_line += " · [%s]" % env_tag
 		if level.has_boss():
 			var boss := level.get_boss_data()
 			if boss != null:

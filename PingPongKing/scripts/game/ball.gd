@@ -29,6 +29,10 @@ var _boss_ball_modifier_id: String = ""
 var _boss_ball_activation_id: int = 0
 var _boss_ball_modifier_color: Color = Color(1.0, 0.88, 0.16, 1.0)
 var _boss_ball_trail_enabled: bool = false
+var _environment_speed_multiplier: float = 1.0
+var _environment_modifier_id: String = ""
+var _environment_modifier_color: Color = Color(1.0, 0.88, 0.16, 1.0)
+var _environment_trail_enabled: bool = false
 var _is_grounded_return: bool = false
 var _reduced_effects: bool = false
 var _previous_position: Vector2 = Vector2.ZERO
@@ -89,6 +93,7 @@ func reset_to_center() -> void:
 	_has_previous_position = false
 	_trail_points.clear()
 	reset_boss_ball_modifier()
+	reset_environment_modifier()
 	reset_rally_acceleration_state()
 
 
@@ -142,19 +147,19 @@ func _get_ramped_base_speed() -> float:
 
 
 func get_effective_speed_ceiling() -> float:
-	var raw_cap := max_speed * maxf(_speed_multiplier, 1.0) * maxf(_boss_ball_speed_multiplier, 1.0)
+	var raw_cap := max_speed * maxf(_speed_multiplier, 1.0) * maxf(_boss_ball_speed_multiplier, 1.0) * maxf(_environment_speed_multiplier, 1.0)
 	return minf(raw_cap, max_speed * BOSS_SPEED_CEILING_MULTIPLIER)
 
 
 func get_effective_speed() -> float:
-	var unclipped := _get_ramped_base_speed() * _speed_multiplier * _boss_zone_speed_multiplier * _boss_ball_speed_multiplier
+	var unclipped := _get_ramped_base_speed() * _speed_multiplier * _boss_zone_speed_multiplier * _boss_ball_speed_multiplier * _environment_speed_multiplier
 	return minf(unclipped, get_effective_speed_ceiling())
 
 
 func is_boss_ball_speed_ceiling_reached() -> bool:
 	if _boss_ball_speed_multiplier <= 1.01:
 		return false
-	var unclipped := _get_ramped_base_speed() * _speed_multiplier * _boss_zone_speed_multiplier * _boss_ball_speed_multiplier
+	var unclipped := _get_ramped_base_speed() * _speed_multiplier * _boss_zone_speed_multiplier * _boss_ball_speed_multiplier * _environment_speed_multiplier
 	return unclipped > get_effective_speed_ceiling() + 0.01
 
 
@@ -180,6 +185,14 @@ func get_boss_ball_modifier_id() -> String:
 
 func get_boss_ball_activation_id() -> int:
 	return _boss_ball_activation_id
+
+
+func get_environment_speed_multiplier() -> float:
+	return _environment_speed_multiplier
+
+
+func get_environment_modifier_id() -> String:
+	return _environment_modifier_id
 
 
 func is_grounded_return() -> bool:
@@ -300,6 +313,53 @@ func reset_boss_modifiers() -> void:
 		queue_redraw()
 
 
+func set_environment_speed_multiplier(
+	mult: float,
+	modifier_id: String = "",
+	col: Color = Color(1.0, 0.88, 0.16, 1.0),
+	trail_enabled: bool = false
+) -> void:
+	var clamped := clampf(mult, 0.45, 2.0)
+	var changed := (
+		not is_equal_approx(_environment_speed_multiplier, clamped)
+		or _environment_modifier_id != modifier_id
+		or _environment_modifier_color != col
+		or _environment_trail_enabled != trail_enabled
+	)
+	_environment_speed_multiplier = clamped
+	_environment_modifier_id = modifier_id
+	_environment_modifier_color = col
+	_environment_trail_enabled = trail_enabled
+	if trail_enabled and not _reduced_effects and _trail_points.is_empty():
+		_trail_points.append(global_position)
+	elif not trail_enabled and not (_boss_ball_trail_enabled and _boss_ball_speed_multiplier > 1.01) and not (_rally_accel_enabled and get_rally_acceleration_intensity() > 0.05):
+		_trail_points.clear()
+	if changed:
+		_sync_ball_visual()
+		if _active:
+			velocity = _direction * get_effective_speed()
+		queue_redraw()
+
+
+func reset_environment_modifier() -> void:
+	var changed := (
+		not is_equal_approx(_environment_speed_multiplier, 1.0)
+		or not _environment_modifier_id.is_empty()
+		or _environment_trail_enabled
+	)
+	_environment_speed_multiplier = 1.0
+	_environment_modifier_id = ""
+	_environment_trail_enabled = false
+	if not (_boss_ball_trail_enabled and _boss_ball_speed_multiplier > 1.01) and not (_rally_accel_enabled and get_rally_acceleration_intensity() > 0.05):
+		_trail_points.clear()
+	if not changed:
+		return
+	_sync_ball_visual()
+	if _active:
+		velocity = _direction * get_effective_speed()
+	queue_redraw()
+
+
 func _sync_ball_visual() -> void:
 	var visual := get_node_or_null("Visual") as ColorRect
 	if visual != null:
@@ -307,6 +367,8 @@ func _sync_ball_visual() -> void:
 			visual.color = _energy_color
 		elif not _boss_ball_modifier_id.is_empty() and _boss_ball_speed_multiplier > 1.01:
 			visual.color = _boss_ball_modifier_color
+		elif _environment_speed_multiplier > 1.01:
+			visual.color = _base_visual_color.lerp(_environment_modifier_color, 0.65)
 		elif _rally_accel_enabled and _rally_accel_multiplier > 1.01:
 			var intensity := get_rally_acceleration_intensity()
 			visual.color = _base_visual_color.lerp(_rally_accel_color, 0.25 + 0.55 * intensity)
@@ -325,6 +387,17 @@ func _draw() -> void:
 				draw_line(p0, p1, Color(0.96, 0.99, 1.0, 0.65 * t0), 2.0 * t0)
 		draw_circle(Vector2.ZERO, ball_radius + 4.5, Color(_boss_ball_modifier_color.r, _boss_ball_modifier_color.g, _boss_ball_modifier_color.b, 0.28))
 		draw_arc(Vector2.ZERO, ball_radius + 3.2, 0.0, TAU, 16, Color(0.96, 0.99, 1.0, 0.92), 1.6)
+	elif _environment_speed_multiplier > 1.01:
+		if _environment_trail_enabled and not _reduced_effects and _trail_points.size() >= 2:
+			for i in range(_trail_points.size() - 1):
+				var t0 := float(i + 1) / float(_trail_points.size())
+				var p0 := to_local(_trail_points[i])
+				var p1 := to_local(_trail_points[i + 1])
+				draw_line(p0, p1, Color(_environment_modifier_color.r, _environment_modifier_color.g, _environment_modifier_color.b, 0.42 * t0), 4.0 * t0)
+				draw_line(p0, p1, Color(0.18, 0.92, 1.0, 0.54 * t0), 1.8 * t0)
+		var aura_alpha := 0.14 if _reduced_effects else 0.24
+		draw_circle(Vector2.ZERO, ball_radius + 3.8, Color(_environment_modifier_color.r, _environment_modifier_color.g, _environment_modifier_color.b, aura_alpha))
+		draw_arc(Vector2.ZERO, ball_radius + 2.8, 0.0, TAU, 16, Color(0.18, 0.92, 1.0, 0.78 if _reduced_effects else 0.92), 1.4)
 	else:
 		var ramp_intensity := get_rally_acceleration_intensity()
 		if _rally_accel_enabled and ramp_intensity > 0.02:
@@ -441,6 +514,7 @@ func _physics_process(delta: float) -> void:
 
 	var show_electric_trail := (
 		(_boss_ball_trail_enabled and _boss_ball_speed_multiplier > 1.01)
+		or (_environment_trail_enabled and _environment_speed_multiplier > 1.01)
 		or (_rally_accel_enabled and get_rally_acceleration_intensity() > 0.05)
 	)
 	if show_electric_trail and not _reduced_effects:

@@ -19,6 +19,14 @@ var _animation_profile: Dictionary = {}
 var _particle_profile: Dictionary = {}
 var _decorations: Array = []
 var _boss_profile: Dictionary = {}
+var _hazard_visual_state: Dictionary = {
+	"enabled": false,
+	"state_name": "NORMAL",
+	"intensity": 0.0,
+	"primary_color": Color(1.0, 0.88, 0.16, 1.0),
+	"secondary_color": Color(0.18, 0.92, 1.0, 1.0),
+	"time_left": 0.0,
+}
 
 var _effects: WorldThemeEffects = WorldThemeEffects.new()
 
@@ -141,6 +149,44 @@ func get_active_decoration_count() -> int:
 	return _decorations.size() if visible else 0
 
 
+func set_hazard_visual_state(
+	state_name: String,
+	intensity: float,
+	primary_col: Color = Color(1.0, 0.88, 0.16, 1.0),
+	secondary_col: Color = Color(0.18, 0.92, 1.0, 1.0),
+	time_left: float = 0.0
+) -> void:
+	var prev_state := str(_hazard_visual_state.get("state_name", "NORMAL"))
+	var prev_enabled := bool(_hazard_visual_state.get("enabled", false))
+	_hazard_visual_state = {
+		"enabled": true,
+		"state_name": state_name,
+		"intensity": clampf(intensity, 0.0, 1.0),
+		"primary_color": primary_col,
+		"secondary_color": secondary_col,
+		"time_left": maxf(time_left, 0.0),
+	}
+	var animating_hazard := state_name in ["WARNING", "SURGE"] and _quality_mode != WorldThemeData.QualityTier.REDUCED
+	if not prev_enabled or prev_state != state_name or animating_hazard:
+		queue_redraw()
+
+
+func clear_hazard_visuals() -> void:
+	_hazard_visual_state = {
+		"enabled": false,
+		"state_name": "NORMAL",
+		"intensity": 0.0,
+		"primary_color": Color(1.0, 0.88, 0.16, 1.0),
+		"secondary_color": Color(0.18, 0.92, 1.0, 1.0),
+		"time_left": 0.0,
+	}
+	queue_redraw()
+
+
+func get_hazard_visual_state() -> Dictionary:
+	return _hazard_visual_state.duplicate(true)
+
+
 func step_effects(delta: float) -> void:
 	if not visible or not _animated or not _animation_enabled:
 		return
@@ -176,9 +222,9 @@ func _draw() -> void:
 
 	var hull: Color = _bg_profile.get("hull_color", Color(0.0941176, 0.137255, 0.243137, 1))
 	WorldThemeObjects.draw_background_layer(self, _arena_rect, _bg_profile, _colors, _anim_time, _quality_mode)
-	WorldThemeObjects.draw_decorations(self, _arena_rect, _decorations, hull, _colors, _anim_time, _quality_mode)
+	WorldThemeObjects.draw_decorations(self, _arena_rect, _decorations, hull, _colors, _anim_time, _quality_mode, _hazard_visual_state)
 	_effects.draw_particles(self, _anim_time, _quality_mode)
-	WorldThemeObjects.draw_lighting_layer(self, _arena_rect, _lighting_profile, _boss_profile, _anim_time, _quality_mode)
+	WorldThemeObjects.draw_lighting_layer(self, _arena_rect, _lighting_profile, _boss_profile, _anim_time, _quality_mode, _hazard_visual_state)
 
 
 func _reset_to_plain() -> void:
@@ -191,6 +237,7 @@ func _reset_to_plain() -> void:
 	_particle_profile = {"enabled": false}
 	_decorations = []
 	_boss_profile = {"enabled": false}
+	clear_hazard_visuals()
 	_animated = false
 	visible = false
 	_effects.configure({"enabled": false}, _arena_rect, "none", _quality_mode)

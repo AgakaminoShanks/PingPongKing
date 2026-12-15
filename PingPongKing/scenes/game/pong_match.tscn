@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/match_controller.gd" id="1_match"]
 [ext_resource type="Script" path="res://scripts/game/arena.gd" id="2_arena"]
@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/themes/world_theme_renderer.gd" id="7_theme_renderer"]
 [ext_resource type="Script" path="res://scripts/powerups/power_up_manager.gd" id="8_powerup_manager"]
 [ext_resource type="Script" path="res://scripts/boss/boss_manager.gd" id="9_boss_manager"]
+[ext_resource type="Script" path="res://scripts/game/environment_hazard_manager.gd" id="10_hazard_manager"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wall"]
 size = Vector2(360, 8)
@@ -153,6 +154,9 @@ script = ExtResource("8_powerup_manager")
 
 [node name="BossManager" type="Node2D" parent="Arena"]
 script = ExtResource("9_boss_manager")
+
+[node name="EnvironmentHazardManager" type="Node2D" parent="Arena"]
+script = ExtResource("10_hazard_manager")
 
 [node name="TopWall" type="StaticBody2D" parent="Arena"]
 position = Vector2(180, 96)
@@ -423,6 +427,24 @@ offset_bottom = 97.0
 grow_horizontal = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.24, 0.92, 0.45, 1)
+theme_override_font_sizes/font_size = 9
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HazardStatusLabel" type="Label" parent="HUDLayer/MatchHUD"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 10.0
+offset_top = 81.0
+offset_right = -10.0
+offset_bottom = 97.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.18, 0.92, 1.0, 1)
 theme_override_font_sizes/font_size = 9
 text = ""
 horizontal_alignment = 1

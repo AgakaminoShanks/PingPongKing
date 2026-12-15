@@ -395,11 +395,24 @@ const WORLD_2_SPECS: Array[Dictionary] = [
 		"ai_mistake_probability": 0.05,
 		"ball_starting_speed": 220.0,
 		"ball_speed_increment": 11.0,
-		"objective_type": 0,
-		"objective_title": "PLANNED STAGE",
-		"objective": "Planned stage: High-output surge chambers (Coming in future update).",
+		"objective_type": 2,
+		"objective_title": "TIMED VICTORY",
+		"objective": "Win First to 5 within 70s.",
+		"time_limit_seconds": 70.0,
 		"powerup_config": {"enabled": false},
-		"placeholder": true,
+		"environment_mechanic_config": {
+			"enabled": true,
+			"hazard_type": "power_grid_surge",
+			"display_name": "POWER GRID SURGE",
+			"initial_delay": 8.0,
+			"warning_duration": 1.5,
+			"surge_duration": 2.5,
+			"recovery_duration": 7.0,
+			"ball_speed_multiplier": 1.15,
+			"primary_color": Color(1.0, 0.88, 0.16, 1.0),
+			"secondary_color": Color(0.18, 0.92, 1.0, 1.0),
+		},
+		"placeholder": false,
 	},
 	{
 		"name": "CONDUIT BREAK",
@@ -631,6 +644,7 @@ static func _build_level(
 		level.objective_config = obj_dict
 		level.powerup_config = (authored_spec.get("powerup_config", {"enabled": false}) as Dictionary).duplicate(true)
 		level.rally_acceleration_config = (authored_spec.get("rally_acceleration_config", {"enabled": false}) as Dictionary).duplicate(true)
+		level.environment_mechanic_config = (authored_spec.get("environment_mechanic_config", {"enabled": false}) as Dictionary).duplicate(true)
 		level.boss_id = str(authored_spec.get("boss_id", ""))
 	else:
 		var global_step: int = (world_order - 1) * LEVELS_PER_WORLD + level_number
@@ -662,6 +676,7 @@ static func _build_level(
 		level.objective_data = CampaignObjectiveData.from_dict(ph_obj_dict, level.target_score)
 		level.objective_config = ph_obj_dict
 		level.powerup_config = {"enabled": false}
+		level.environment_mechanic_config = {"enabled": false}
 
 	var reqs: Array[String] = []
 	if level_number > 1:
