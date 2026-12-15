@@ -681,6 +681,7 @@ static func _build_world_2_power_plant_theme() -> WorldThemeData:
 	var overload_orange := Color(0.988235, 0.392157, 0.180392, 1)
 	var steel_slate := Color(0.0980392, 0.129412, 0.188235, 1)
 	var dim_amber := Color(0.686275, 0.509804, 0.164706, 1)
+	var mag_violet := Color(0.658824, 0.333333, 0.968627, 1)
 
 	theme.environments = {
 		"w2_cold_start": {
@@ -887,25 +888,25 @@ static func _build_world_2_power_plant_theme() -> WorldThemeData:
 			"name": "Static Cling",
 			"variant": "static_cling",
 			"animated": true,
-			"backdrop_color": Color(0.0235294, 0.0470588, 0.0784314, 1),
-			"playfield_color": Color(0.0431373, 0.0823529, 0.133333, 1),
+			"backdrop_color": Color(0.0235294, 0.0352941, 0.0627451, 1),
+			"playfield_color": Color(0.0431373, 0.0627451, 0.105882, 1),
 			"wall_color": arc_cyan,
-			"center_line_color": Color(0.184314, 0.341176, 0.454902, 1),
+			"center_line_color": Color(0.219608, 0.278431, 0.423529, 1),
 			"accent_primary_color": arc_cyan,
-			"accent_secondary_color": volt_yellow,
-			"hull_color": Color(0.0901961, 0.14902, 0.219608, 1),
+			"accent_secondary_color": mag_violet,
+			"hull_color": Color(0.0862745, 0.113725, 0.176471, 1),
 			"background": {"mode": "power_plant", "show_hull_apron": true},
 			"lighting": {
 				"enabled": true,
 				"ambient_color": arc_cyan,
-				"ambient_alpha": 0.08,
+				"ambient_alpha": 0.07,
 				"edge_rim_alpha": 0.16,
 				"pulse_speed": 2.4,
 				"sources": [
-					{"rel_pos": Vector2(0.14, 0.12), "radius": 58.0, "color": arc_cyan, "intensity": 0.20, "pulse_amp": 0.32},
-					{"rel_pos": Vector2(0.86, 0.12), "radius": 58.0, "color": volt_yellow, "intensity": 0.18, "pulse_amp": 0.32, "phase": 1.2},
-					{"rel_pos": Vector2(0.14, 0.88), "radius": 58.0, "color": volt_yellow, "intensity": 0.18, "pulse_amp": 0.32, "phase": 1.2},
-					{"rel_pos": Vector2(0.86, 0.88), "radius": 58.0, "color": arc_cyan, "intensity": 0.20, "pulse_amp": 0.32},
+					{"rel_pos": Vector2(0.14, 0.14), "radius": 62.0, "color": arc_cyan, "intensity": 0.20, "pulse_amp": 0.30},
+					{"rel_pos": Vector2(0.86, 0.14), "radius": 62.0, "color": mag_violet, "intensity": 0.20, "pulse_amp": 0.30, "phase": 1.2},
+					{"rel_pos": Vector2(0.14, 0.86), "radius": 62.0, "color": mag_violet, "intensity": 0.20, "pulse_amp": 0.30, "phase": 1.2},
+					{"rel_pos": Vector2(0.86, 0.86), "radius": 62.0, "color": arc_cyan, "intensity": 0.20, "pulse_amp": 0.30},
 				],
 			},
 			"animation": {"enabled": true, "update_interval": 0.05, "speed_scale": 1.1},
@@ -924,12 +925,12 @@ static func _build_world_2_power_plant_theme() -> WorldThemeData:
 				"size_min": 1.8,
 				"size_max": 3.4,
 				"color_primary": arc_cyan,
-				"color_secondary": volt_yellow,
+				"color_secondary": mag_violet,
 				"spawn_area": "edges",
 				"behavior": "pulse",
 			},
 			"decorations": [
-				{"type": "tesla_coils"},
+				{"type": "tesla_coils", "magnetic": true},
 			],
 			"boss_presentation": {"enabled": false},
 		},

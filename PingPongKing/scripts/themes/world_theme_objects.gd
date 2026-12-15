@@ -108,7 +108,7 @@ static func draw_decorations(
 			"power_conduits":
 				_draw_power_conduits(canvas, arena_rect, hull, accent_a, accent_b, anim_time, obj, quality_tier, hazard_state)
 			"tesla_coils":
-				_draw_tesla_coils(canvas, arena_rect, hull, accent_a, accent_b, anim_time, quality_tier)
+				_draw_tesla_coils(canvas, arena_rect, hull, accent_a, accent_b, anim_time, obj, quality_tier, hazard_state)
 			"warning_beacons":
 				_draw_warning_beacons(canvas, arena_rect, hull, accent_a, accent_b, anim_time, obj)
 			"voltberus_chamber":
@@ -708,11 +708,20 @@ static func _draw_hazard_lighting_overlay(
 					canvas.draw_line(prev, nxt, Color(primary.r, primary.g, primary.b, 0.42), 1.6)
 					prev = nxt
 	elif haz_name == "ACTIVE":
+		var haz_type := str(hazard_state.get("hazard_type", ""))
 		var rim_alpha := 0.12 if quality_tier == WorldThemeData.QualityTier.REDUCED else 0.18
-		canvas.draw_rect(Rect2(r.position.x + 4.0, r.position.y + 2.0, r.size.x - 8.0, 7.0), Color(secondary.r, secondary.g, secondary.b, rim_alpha))
-		canvas.draw_rect(Rect2(r.position.x + 4.0, r.end.y - 9.0, r.size.x - 8.0, 7.0), Color(secondary.r, secondary.g, secondary.b, rim_alpha))
-		if zone_rect.size != Vector2.ZERO:
-			canvas.draw_circle(zone_rect.get_center(), zone_rect.size.x * 0.72, Color(secondary.r, secondary.g, secondary.b, 0.07))
+		if haz_type == "magnetic_field":
+			canvas.draw_rect(Rect2(r.position.x + 4.0, r.position.y + 2.0, r.size.x - 8.0, 7.0), Color(primary.r, primary.g, primary.b, rim_alpha))
+			canvas.draw_rect(Rect2(r.position.x + 4.0, r.end.y - 9.0, r.size.x - 8.0, 7.0), Color(secondary.r, secondary.g, secondary.b, rim_alpha))
+			if zone_rect.size != Vector2.ZERO:
+				var pole_c := zone_rect.get_center()
+				canvas.draw_circle(pole_c, zone_rect.size.x * 0.62, Color(secondary.r, secondary.g, secondary.b, 0.06))
+				canvas.draw_circle(pole_c, zone_rect.size.x * 0.36, Color(primary.r, primary.g, primary.b, 0.07))
+		else:
+			canvas.draw_rect(Rect2(r.position.x + 4.0, r.position.y + 2.0, r.size.x - 8.0, 7.0), Color(secondary.r, secondary.g, secondary.b, rim_alpha))
+			canvas.draw_rect(Rect2(r.position.x + 4.0, r.end.y - 9.0, r.size.x - 8.0, 7.0), Color(secondary.r, secondary.g, secondary.b, rim_alpha))
+			if zone_rect.size != Vector2.ZERO:
+				canvas.draw_circle(zone_rect.get_center(), zone_rect.size.x * 0.72, Color(secondary.r, secondary.g, secondary.b, 0.07))
 	elif haz_name == "RECOVERY":
 		canvas.draw_rect(Rect2(r.position.x + 4.0, r.position.y + 2.0, r.size.x - 8.0, 4.0), Color(secondary.r, secondary.g, secondary.b, 0.08))
 		canvas.draw_rect(Rect2(r.position.x + 4.0, r.end.y - 6.0, r.size.x - 8.0, 4.0), Color(secondary.r, secondary.g, secondary.b, 0.08))
@@ -725,7 +734,9 @@ static func _draw_tesla_coils(
 	accent_a: Color,
 	accent_b: Color,
 	anim_time: float,
-	quality_tier: int
+	obj: Dictionary,
+	quality_tier: int,
+	hazard_state: Dictionary = {}
 ) -> void:
 	var pylons := [
 		Vector2(r.position.x + 36.0, r.position.y + 38.0),
@@ -733,19 +744,68 @@ static func _draw_tesla_coils(
 		Vector2(r.position.x + 36.0, r.end.y - 38.0),
 		Vector2(r.end.x - 36.0, r.end.y - 38.0),
 	]
-	var pulse := 0.5 + 0.5 * sin(anim_time * 3.4)
+	var is_magnetic := bool(obj.get("magnetic", false))
+	var haz_name := str(hazard_state.get("state_name", "NORMAL")) if bool(hazard_state.get("enabled", false)) else "NORMAL"
+	var haz_type := str(hazard_state.get("hazard_type", ""))
+	var haz_primary: Color = hazard_state.get("primary_color", accent_a)
+	var haz_secondary: Color = hazard_state.get("secondary_color", accent_b)
+	var haz_zone: Rect2 = hazard_state.get("zone_rect", Rect2())
+
+	var pulse_speed := 3.4
+	var halo_alpha := 0.24
+	var core_alpha := 0.36
+	var col_a := accent_a
+	var col_b := accent_b
+	if haz_type == "magnetic_field":
+		if haz_name == "WARNING":
+			pulse_speed = 9.0
+			halo_alpha = 0.42
+			core_alpha = 0.56
+			col_a = haz_primary
+			col_b = haz_secondary
+		elif haz_name == "ACTIVE":
+			pulse_speed = 6.2
+			halo_alpha = 0.52
+			core_alpha = 0.68
+			col_a = haz_primary
+			col_b = haz_secondary
+		elif haz_name == "RECOVERY":
+			pulse_speed = 1.6
+			halo_alpha = 0.14
+			core_alpha = 0.22
+			col_a = haz_secondary
+			col_b = haz_primary
+
+	var pulse := 0.5 + 0.5 * sin(anim_time * pulse_speed)
 	var arc_pts := 12 if quality_tier == WorldThemeData.QualityTier.REDUCED else 20
+	var cy := r.get_center().y
+	var target_upper := haz_zone.size != Vector2.ZERO and haz_zone.get_center().y < cy
+	var target_lower := haz_zone.size != Vector2.ZERO and haz_zone.get_center().y >= cy
+
 	for idx in range(pylons.size()):
 		var p: Vector2 = pylons[idx]
+		var is_upper := idx < 2
+		var is_active_pair := haz_type == "magnetic_field" and (haz_name == "WARNING" or haz_name == "ACTIVE") and ((is_upper and target_upper) or (not is_upper and target_lower))
+		var ring_alpha := halo_alpha + (0.20 if is_active_pair else 0.0)
+		var dot_alpha := core_alpha + (0.20 if is_active_pair else 0.0)
+		if is_magnetic:
+			canvas.draw_rect(Rect2(p.x - 18.0, p.y - 18.0, 36.0, 36.0), Color(hull.r * 1.15, hull.g * 1.15, hull.b * 1.15, 0.55))
+			canvas.draw_rect(Rect2(p.x - 18.0, p.y - 18.0, 36.0, 36.0), Color(col_b.r, col_b.g, col_b.b, ring_alpha * 0.65), false, 1.2)
 		canvas.draw_circle(p, 16.0, Color(hull.r * 1.25, hull.g * 1.25, hull.b * 1.25, 0.72))
-		canvas.draw_arc(p, 20.0 + pulse * 3.0, 0.0, TAU, arc_pts, Color(accent_b.r, accent_b.g, accent_b.b, 0.24 + 0.14 * pulse), 1.6)
-		canvas.draw_circle(p, 7.0, Color(accent_a.r, accent_a.g, accent_a.b, 0.36 + 0.18 * pulse))
+		canvas.draw_arc(p, 20.0 + pulse * 3.0, 0.0, TAU, arc_pts, Color(col_b.r, col_b.g, col_b.b, ring_alpha + 0.14 * pulse), 1.6)
+		canvas.draw_circle(p, 7.0, Color(col_a.r, col_a.g, col_a.b, dot_alpha + 0.18 * pulse))
 
 	# Subtle cross-pylon arc line at top and bottom perimeter, safely behind gameplay edges.
 	if quality_tier != WorldThemeData.QualityTier.REDUCED:
 		var shimmer := 0.14 + 0.12 * pulse
-		canvas.draw_line(pylons[0], pylons[1], Color(accent_a.r, accent_a.g, accent_a.b, shimmer), 1.5)
-		canvas.draw_line(pylons[2], pylons[3], Color(accent_b.r, accent_b.g, accent_b.b, shimmer), 1.5)
+		if haz_type == "magnetic_field" and (haz_name == "WARNING" or haz_name == "ACTIVE"):
+			var top_a := 0.34 if target_upper else 0.10
+			var bot_a := 0.34 if target_lower else 0.10
+			canvas.draw_line(pylons[0], pylons[1], Color(col_a.r, col_a.g, col_a.b, top_a), 1.8 if target_upper else 1.2)
+			canvas.draw_line(pylons[2], pylons[3], Color(col_b.r, col_b.g, col_b.b, bot_a), 1.8 if target_lower else 1.2)
+		else:
+			canvas.draw_line(pylons[0], pylons[1], Color(col_a.r, col_a.g, col_a.b, shimmer), 1.5)
+			canvas.draw_line(pylons[2], pylons[3], Color(col_b.r, col_b.g, col_b.b, shimmer), 1.5)
 
 
 static func _draw_warning_beacons(

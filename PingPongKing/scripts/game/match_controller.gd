@@ -880,8 +880,14 @@ func _on_hazard_state_changed(state_name: String, status_info: Dictionary) -> vo
 		_hud.update_hazard_status(status_info)
 		if state == MatchState.PLAYING and state_name == "WARNING":
 			var haz_type := str(status_info.get("hazard_type", _hazard_manager.get_hazard_type()))
-			var warn_msg := "! CONDUIT WARNING !" if haz_type == "arc_discharge" else "! POWER SURGE WARNING !"
-			_hud.show_hazard_banner(warn_msg, Color(1.0, 0.85, 0.16, 1))
+			var warn_msg := "! POWER SURGE WARNING !"
+			var warn_col := Color(1.0, 0.85, 0.16, 1)
+			if haz_type == "arc_discharge":
+				warn_msg = "! CONDUIT WARNING !"
+			elif haz_type == "magnetic_field":
+				warn_msg = "! MAGNETIC WARNING !"
+				warn_col = Color(0.18, 0.92, 1.0, 1)
+			_hud.show_hazard_banner(warn_msg, warn_col)
 
 
 func _on_surge_started(_cycle_number: int, multiplier: float) -> void:
@@ -896,13 +902,19 @@ func _on_surge_ended(_cycle_number: int) -> void:
 
 
 func _on_hazard_activated(hazard_type: String, _cycle_number: int, _zone_rect: Rect2) -> void:
-	if _hud != null and state == MatchState.PLAYING and hazard_type == "arc_discharge":
-		_hud.show_hazard_banner("ARC DISCHARGE ACTIVE!", Color(0.18, 0.92, 1.0, 1))
+	if _hud != null and state == MatchState.PLAYING:
+		if hazard_type == "arc_discharge":
+			_hud.show_hazard_banner("ARC DISCHARGE ACTIVE!", Color(0.18, 0.92, 1.0, 1))
+		elif hazard_type == "magnetic_field":
+			_hud.show_hazard_banner("STATIC CLING ACTIVE!", Color(0.68, 0.38, 1.0, 1))
 
 
 func _on_hazard_deactivated(hazard_type: String, _cycle_number: int) -> void:
-	if _hud != null and state == MatchState.PLAYING and hazard_type == "arc_discharge":
-		_hud.show_hazard_banner("GRID RECOVERING", Color(0.203922, 0.827451, 0.6, 1))
+	if _hud != null and state == MatchState.PLAYING:
+		if hazard_type == "arc_discharge":
+			_hud.show_hazard_banner("GRID RECOVERING", Color(0.203922, 0.827451, 0.6, 1))
+		elif hazard_type == "magnetic_field":
+			_hud.show_hazard_banner("FIELD RECOVERING", Color(0.203922, 0.827451, 0.6, 1))
 
 
 func _on_arc_deflected(_contact_pos: Vector2, _new_direction: Vector2, _cycle_number: int) -> void:

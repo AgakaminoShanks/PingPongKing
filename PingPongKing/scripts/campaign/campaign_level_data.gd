@@ -129,7 +129,12 @@ func get_environment_mechanic_config() -> Dictionary:
 	var enabled := bool(environment_mechanic_config.get("enabled", false))
 	var hazard_type := str(environment_mechanic_config.get("hazard_type", "power_grid_surge" if enabled else ""))
 	var active_dur := maxf(float(environment_mechanic_config.get("active_duration", environment_mechanic_config.get("surge_duration", 2.5))), 0.2)
-	var default_mult := 1.0 if hazard_type == "arc_discharge" else (1.15 if enabled else 1.0)
+	var default_mult := 1.0 if (hazard_type == "arc_discharge" or hazard_type == "magnetic_field") else (1.15 if enabled else 1.0)
+	var default_name := "POWER GRID SURGE"
+	if hazard_type == "arc_discharge":
+		default_name = "ARC DISCHARGE"
+	elif hazard_type == "magnetic_field":
+		default_name = "STATIC CLING"
 	var raw_size: Variant = environment_mechanic_config.get("zone_size", Vector2(88.0, 116.0))
 	var zone_size: Vector2 = raw_size as Vector2 if raw_size is Vector2 else Vector2(88.0, 116.0)
 	var raw_offsets: Variant = environment_mechanic_config.get("zone_y_offsets", [-110.0, 110.0])
@@ -142,7 +147,7 @@ func get_environment_mechanic_config() -> Dictionary:
 	return {
 		"enabled": enabled,
 		"hazard_type": hazard_type,
-		"display_name": str(environment_mechanic_config.get("display_name", "ARC DISCHARGE" if hazard_type == "arc_discharge" else "POWER GRID SURGE")),
+		"display_name": str(environment_mechanic_config.get("display_name", default_name)),
 		"initial_delay": maxf(float(environment_mechanic_config.get("initial_delay", 8.0)), 0.5),
 		"warning_duration": maxf(float(environment_mechanic_config.get("warning_duration", 1.5)), 0.2),
 		"active_duration": active_dur,
@@ -155,6 +160,10 @@ func get_environment_mechanic_config() -> Dictionary:
 		"deflection_base_deg": clampf(float(environment_mechanic_config.get("deflection_base_deg", 24.0)), 5.0, 40.0),
 		"deflection_offset_deg": clampf(float(environment_mechanic_config.get("deflection_offset_deg", 10.0)), 0.0, 20.0),
 		"max_deflection_angle_deg": clampf(float(environment_mechanic_config.get("max_deflection_angle_deg", 50.0)), 20.0, 56.0),
+		"magnetic_field_radius": clampf(float(environment_mechanic_config.get("magnetic_field_radius", 72.0)), 40.0, 120.0),
+		"magnetic_turn_rate_deg_per_sec": clampf(float(environment_mechanic_config.get("magnetic_turn_rate_deg_per_sec", 32.0)), 5.0, 90.0),
+		"max_magnetic_deviation_deg": clampf(float(environment_mechanic_config.get("max_magnetic_deviation_deg", 18.0)), 1.0, 30.0),
+		"max_magnetic_angle_deg": clampf(float(environment_mechanic_config.get("max_magnetic_angle_deg", 50.0)), 20.0, 56.0),
 		"primary_color": environment_mechanic_config.get("primary_color", Color(1.0, 0.88, 0.16, 1.0)),
 		"secondary_color": environment_mechanic_config.get("secondary_color", Color(0.18, 0.92, 1.0, 1.0)),
 	}

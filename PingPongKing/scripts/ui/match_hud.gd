@@ -274,7 +274,12 @@ func set_hazard_enabled(enabled: bool, display_name: String = "POWER GRID SURGE"
 		var has_boss_bar := _boss_status_label != null and _boss_status_label.visible
 		_hazard_status_label.offset_top = 96.0 if has_boss_bar else 81.0
 		_hazard_status_label.offset_bottom = 112.0 if has_boss_bar else 97.0
-		var status_suffix := "CONDUITS STABLE" if display_name.to_upper() == "ARC DISCHARGE" else "GRID STABLE"
+		var upper_name := display_name.to_upper()
+		var status_suffix := "GRID STABLE"
+		if upper_name == "ARC DISCHARGE":
+			status_suffix = "CONDUITS STABLE"
+		elif upper_name == "STATIC CLING":
+			status_suffix = "FIELD STABLE"
 		_hazard_status_label.text = "%s · %s" % [display_name, status_suffix]
 		_hazard_status_label.add_theme_color_override("font_color", Color(0.580392, 0.82, 0.95, 1))
 		_hazard_status_label.visible = true
@@ -311,6 +316,20 @@ func update_hazard_status(status: Dictionary) -> void:
 				_hazard_status_label.add_theme_color_override("font_color", Color(0.203922, 0.827451, 0.6, 1))
 			_:
 				_hazard_status_label.text = "CONDUITS STABLE · NEXT %.1fS" % rem
+				_hazard_status_label.add_theme_color_override("font_color", Color(0.580392, 0.82, 0.95, 1))
+	elif haz_type == "magnetic_field":
+		match st_name:
+			"WARNING":
+				_hazard_status_label.text = "! MAGNETIC WARNING %.1fS !" % rem
+				_hazard_status_label.add_theme_color_override("font_color", Color(0.18, 0.92, 1.0, 1))
+			"ACTIVE":
+				_hazard_status_label.text = "STATIC CLING ACTIVE %.1fS" % rem
+				_hazard_status_label.add_theme_color_override("font_color", Color(0.75, 0.48, 1.0, 1))
+			"RECOVERY":
+				_hazard_status_label.text = "FIELD RECOVERING %.1fS" % rem
+				_hazard_status_label.add_theme_color_override("font_color", Color(0.203922, 0.827451, 0.6, 1))
+			_:
+				_hazard_status_label.text = "FIELD STABLE · NEXT %.1fS" % rem
 				_hazard_status_label.add_theme_color_override("font_color", Color(0.580392, 0.82, 0.95, 1))
 	else:
 		var mult := float(status.get("multiplier", 1.0))

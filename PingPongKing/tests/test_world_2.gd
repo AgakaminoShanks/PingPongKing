@@ -1,10 +1,10 @@
 extends SceneTree
-## Focused headless verification suite for Stage 4F-5A, 4F-5B, 4F-5C & 4F-5D:
+## Focused headless verification suite for Stage 4F-5A, 4F-5B, 4F-5C, 4F-5D & 4F-5E:
 ## World 2: THE POWER PLANT — Playable Foundation, 10 Power Plant theme profiles,
-## honest planned-level gating (2-5..2-10), Level 2-1 (COLD START) Rally Acceleration,
+## honest planned-level gating (2-6..2-10), Level 2-1 (COLD START) Rally Acceleration,
 ## Level 2-2 (LIVE WIRE) Clean Victory + Power-Ups, Level 2-3 (POWER SURGE)
-## Timed Victory + Power Grid Surge cycle, and Level 2-4 (CONDUIT BREAK)
-## Arc Discharge deflection hazard.
+## Timed Victory + Power Grid Surge cycle, Level 2-4 (CONDUIT BREAK)
+## Arc Discharge deflection hazard, and Level 2-5 (STATIC CLING) Magnetic Field hazard.
 ## Run with: godot --headless --path . --script res://tests/test_world_2.gd
 
 const MAIN_SCENE_PATH := "res://scenes/main/main.tscn"
@@ -29,10 +29,11 @@ func _run_all_tests() -> void:
 		and _test_level_2_2_live_wire_gameplay_powerups_and_objective()
 		and _test_level_2_3_power_surge_cycle_pause_cleanup_and_compat()
 		and _test_level_2_4_conduit_break_arc_discharge_and_compat()
+		and _test_level_2_5_static_cling_magnetic_field_and_compat()
 	)
 	_cleanup_save_files()
 	if passed:
-		print("All Stage 4F-5A, 4F-5B, 4F-5C & 4F-5D World 2 Power Plant, Cold Start, Live Wire, Power Surge & Conduit Break tests passed.")
+		print("All Stage 4F-5A..4F-5E World 2 Power Plant, Cold Start, Live Wire, Power Surge, Conduit Break & Static Cling tests passed.")
 	quit(0 if passed else 1)
 
 
@@ -189,9 +190,47 @@ func _test_world2_catalog_and_planned_levels() -> bool:
 			):
 				push_error("Level 2-4 arc_discharge config mismatch: %s" % str(l4_env))
 				return false
+		elif idx == 4:
+			if lvl.is_placeholder or lvl.has_rally_acceleration() or lvl.is_powerups_enabled() or not lvl.has_environment_mechanic():
+				push_error("Level 2-5 (STATIC CLING) must be playable, enable environment mechanic, and leave rally acceleration/power-ups off.")
+				return false
+			if lvl.get_opponent_name() != "MAGNETRON" or lvl.target_score != 5 or lvl.difficulty != 6:
+				push_error("Level 2-5 (STATIC CLING) identity/target_score/difficulty mismatch.")
+				return false
+			var l5_gp := lvl.get_gameplay_config()
+			if (
+				not is_equal_approx(float(l5_gp["ai_max_speed"]), 226.0)
+				or not is_equal_approx(float(l5_gp["ai_reaction_smoothing"]), 10.2)
+				or not is_equal_approx(float(l5_gp["ai_dead_zone"]), 8.0)
+				or not is_equal_approx(float(l5_gp["ai_reaction_delay"]), 0.04)
+				or not is_equal_approx(float(l5_gp["ai_prediction_accuracy"]), 0.44)
+				or not is_equal_approx(float(l5_gp["ai_mistake_probability"]), 0.04)
+				or not is_equal_approx(float(l5_gp["ball_starting_speed"]), 230.0)
+				or not is_equal_approx(float(l5_gp["ball_speed_increment"]), 12.5)
+			):
+				push_error("Level 2-5 (STATIC CLING) gameplay tuning mismatch: %s" % str(l5_gp))
+				return false
+			var l5_obj := lvl.get_objective_data()
+			if l5_obj == null or l5_obj.objective_type != CampaignObjectiveData.ObjectiveType.STANDARD_VICTORY:
+				push_error("Level 2-5 (STATIC CLING) must use STANDARD VICTORY.")
+				return false
+			var l5_env := lvl.get_environment_mechanic_config()
+			if (
+				str(l5_env["hazard_type"]) != "magnetic_field"
+				or not is_equal_approx(float(l5_env["initial_delay"]), 8.0)
+				or not is_equal_approx(float(l5_env["warning_duration"]), 1.5)
+				or not is_equal_approx(float(l5_env["active_duration"]), 3.0)
+				or not is_equal_approx(float(l5_env["recovery_duration"]), 6.5)
+				or not is_equal_approx(float(l5_env["ball_speed_multiplier"]), 1.0)
+				or l5_env.get("zone_size", Vector2.ZERO) != Vector2(144.0, 144.0)
+				or not is_equal_approx(float(l5_env["magnetic_field_radius"]), 72.0)
+				or not is_equal_approx(float(l5_env["max_magnetic_deviation_deg"]), 18.0)
+			):
+				push_error("Level 2-5 magnetic_field config mismatch: %s" % str(l5_env))
+				return false
 		else:
 			if not lvl.is_placeholder:
-				push_error("Planned World 2 level %s must remain is_placeholder == true in Stage 4F-5D." % lvl.level_id)
+				push_error("Planned World 2 level %s must remain is_placeholder == true in Stage 4F-5E." % lvl.level_id)
 				return false
 
 	var l10 := manager.get_level("w2_l10")
@@ -248,9 +287,9 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 	root.add_child(main_node)
 	var nav_mgr: CampaignManager = main_node.configure_campaign_save_path(TEST_COMPAT_SAVE_PATH)
 
-	# Locked w2_l02..w2_l04 (before clearing prerequisites) and planned w2_l05..w2_l10 must not be launchable.
-	if main_node.show_campaign_match("w2_l02") or main_node.show_campaign_match("w2_l03") or main_node.show_campaign_match("w2_l04") or main_node.show_campaign_match("w2_l05") or main_node.show_campaign_match("w2_l10"):
-		push_error("Locked w2_l02..w2_l04 and planned w2_l05..w2_l10 must not be launchable through Main.show_campaign_match().")
+	# Locked w2_l02..w2_l05 (before clearing prerequisites) and planned w2_l06..w2_l10 must not be launchable.
+	if main_node.show_campaign_match("w2_l02") or main_node.show_campaign_match("w2_l03") or main_node.show_campaign_match("w2_l04") or main_node.show_campaign_match("w2_l05") or main_node.show_campaign_match("w2_l06") or main_node.show_campaign_match("w2_l10"):
+		push_error("Locked w2_l02..w2_l05 and planned w2_l06..w2_l10 must not be launchable through Main.show_campaign_match().")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -276,6 +315,7 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 	var l3_btn := level_select.get_level_button("w2_l03")
 	var l4_btn := level_select.get_level_button("w2_l04")
 	var l5_btn := level_select.get_level_button("w2_l05")
+	var l6_btn := level_select.get_level_button("w2_l06")
 	var l10_btn := level_select.get_level_button("w2_l10")
 	if l1_btn == null or l1_btn.disabled or not l1_btn.text.contains("COLD START"):
 		push_error("Expected w2_l01 (COLD START) button enabled in World 2 LevelSelect.")
@@ -297,8 +337,13 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if l5_btn == null or not l5_btn.disabled or not l5_btn.text.contains("[PLANNED]"):
-		push_error("Expected w2_l05 button disabled and marked [PLANNED].")
+	if l5_btn == null or not l5_btn.disabled or not l5_btn.text.contains("[LOCKED]"):
+		push_error("Expected playable w2_l05 button disabled and marked [LOCKED] before clearing 2-4.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if l6_btn == null or not l6_btn.disabled or not l6_btn.text.contains("[PLANNED]"):
+		push_error("Expected w2_l06 button disabled and marked [PLANNED].")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -307,8 +352,8 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if level_select.select_level_slot("w2_l02") or level_select.select_level_slot("w2_l03") or level_select.select_level_slot("w2_l04") or level_select.select_level_slot("w2_l05"):
-		push_error("Locked w2_l02..w2_l04 and planned w2_l05 must not be selectable in LevelSelect before prerequisites are cleared.")
+	if level_select.select_level_slot("w2_l02") or level_select.select_level_slot("w2_l03") or level_select.select_level_slot("w2_l04") or level_select.select_level_slot("w2_l05") or level_select.select_level_slot("w2_l06"):
+		push_error("Locked w2_l02..w2_l05 and planned w2_l06 must not be selectable in LevelSelect before prerequisites are cleared.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -523,12 +568,12 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		main_node.free()
 		return false
 	if not level_select.get_level_button("w2_l05").disabled or level_select.select_level_slot("w2_l05") or main_node.show_campaign_match("w2_l05"):
-		push_error("Planned level w2_l05 must remain disabled and unlaunchable after clearing w2_l03.")
+		push_error("Locked level w2_l05 must remain disabled and unlaunchable after clearing w2_l03.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
 
-	# Launch Level 2-4 (CONDUIT BREAK) and verify completion marks [CLEARED] while w2_l05 remains PLANNED.
+	# Launch Level 2-4 (CONDUIT BREAK) and verify completion marks [CLEARED] and unlocks playable w2_l05 (STATIC CLING).
 	if not level_select.play_selected_level():
 		push_error("Expected unlocked w2_l04 (CONDUIT BREAK) to launch from LevelSelect.")
 		root.remove_child(main_node)
@@ -547,16 +592,16 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 	for _p in range(5):
 		_advance_to_playing(l4_match)
 		l4_match.score_point(true)
-	if not nav_mgr.is_level_completed("w2_l04"):
-		push_error("Winning w2_l04 5-2 must record completion in CampaignManager.")
+	if not nav_mgr.is_level_completed("w2_l04") or not nav_mgr.is_level_unlocked("w2_l05"):
+		push_error("Winning w2_l04 5-2 must record completion and unlock w2_l05 in CampaignManager.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
 
 	var l4_hud := l4_match.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
 	var l4_res_obj := l4_hud.get_node_or_null("%ResultObjectiveLabel") as Label if l4_hud != null else null
-	if l4_res_obj == null or not l4_res_obj.text.contains("OBJECTIVE COMPLETE") or not l4_res_obj.text.contains("NEXT STAGE (W2-L05): PLANNED"):
-		push_error("Expected MatchHUD after clearing w2_l04 to show OBJECTIVE COMPLETE and NEXT STAGE (W2-L05): PLANNED, got '%s'." % (l4_res_obj.text if l4_res_obj != null else "<null>"))
+	if l4_res_obj == null or not l4_res_obj.text.contains("OBJECTIVE COMPLETE") or not l4_res_obj.text.contains("UNLOCKED: W2-L05"):
+		push_error("Expected MatchHUD after clearing w2_l04 to show OBJECTIVE COMPLETE and UNLOCKED: W2-L05, got '%s'." % (l4_res_obj.text if l4_res_obj != null else "<null>"))
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -569,8 +614,73 @@ func _test_world2_unlock_save_compat_and_ui_gating() -> bool:
 		root.remove_child(main_node)
 		main_node.free()
 		return false
-	if not level_select.get_level_button("w2_l05").disabled or level_select.select_level_slot("w2_l05") or main_node.show_campaign_match("w2_l05"):
-		push_error("Planned level w2_l05 must remain disabled and unlaunchable after clearing w2_l04.")
+	var open_l5_btn := level_select.get_level_button("w2_l05")
+	if open_l5_btn == null or open_l5_btn.disabled or not open_l5_btn.text.contains("[OPEN]"):
+		push_error("Unlocked w2_l05 must be enabled and marked [OPEN] after clearing w2_l04.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not level_select.select_level_slot("w2_l05"):
+		push_error("Expected unlocked w2_l05 to be selectable in LevelSelect.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	var sel_l5_opp := level_select.get_node_or_null("%SelectedOpponentLabel") as Label
+	var sel_l5_obj := level_select.get_node_or_null("%SelectedObjectiveLabel") as Label
+	if sel_l5_opp == null or not sel_l5_opp.text.contains("MAGNETRON") or sel_l5_obj == null or not sel_l5_obj.text.contains("STANDARD VICTORY") or not sel_l5_obj.text.contains("STATIC CLING"):
+		push_error("LevelSelect details for w2_l05 did not present MAGNETRON, STANDARD VICTORY, and STATIC CLING.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not level_select.get_level_button("w2_l06").disabled or level_select.select_level_slot("w2_l06") or main_node.show_campaign_match("w2_l06"):
+		push_error("Planned level w2_l06 must remain disabled and unlaunchable after clearing w2_l04.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	# Launch Level 2-5 (STATIC CLING) and verify completion marks [CLEARED] while w2_l06 remains PLANNED.
+	if not level_select.play_selected_level():
+		push_error("Expected unlocked w2_l05 (STATIC CLING) to launch from LevelSelect.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	var l5_match := main_node.get_active_screen() as MatchController
+	if l5_match == null or l5_match.campaign_level_id != "w2_l05" or l5_match.opponent_name != "MAGNETRON" or l5_match.get_active_environment_id() != "w2_static_cling":
+		push_error("Expected PongMatch configured for w2_l05 (MAGNETRON / w2_static_cling).")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	for _a in range(3):
+		_advance_to_playing(l5_match)
+		l5_match.score_point(false)
+	for _p in range(5):
+		_advance_to_playing(l5_match)
+		l5_match.score_point(true)
+	if not nav_mgr.is_level_completed("w2_l05"):
+		push_error("Winning w2_l05 5-3 must record completion in CampaignManager.")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	var l5_hud := l5_match.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
+	var l5_res_obj := l5_hud.get_node_or_null("%ResultObjectiveLabel") as Label if l5_hud != null else null
+	if l5_res_obj == null or not l5_res_obj.text.contains("OBJECTIVE COMPLETE") or not l5_res_obj.text.contains("NEXT STAGE (W2-L06): PLANNED"):
+		push_error("Expected MatchHUD after clearing w2_l05 to show OBJECTIVE COMPLETE and NEXT STAGE (W2-L06): PLANNED, got '%s'." % (l5_res_obj.text if l5_res_obj != null else "<null>"))
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+
+	l5_match.exit_to_menu_requested.emit()
+	level_select = main_node.get_active_screen() as LevelSelect
+	var cleared_l5_btn := level_select.get_level_button("w2_l05")
+	if cleared_l5_btn == null or cleared_l5_btn.disabled or not cleared_l5_btn.text.contains("[CLEARED]"):
+		push_error("Cleared w2_l05 must remain enabled, replayable, and marked [CLEARED].")
+		root.remove_child(main_node)
+		main_node.free()
+		return false
+	if not level_select.get_level_button("w2_l06").disabled or level_select.select_level_slot("w2_l06") or main_node.show_campaign_match("w2_l06"):
+		push_error("Planned level w2_l06 must remain disabled and unlaunchable after clearing w2_l05.")
 		root.remove_child(main_node)
 		main_node.free()
 		return false
@@ -1712,4 +1822,384 @@ func _test_level_2_4_conduit_break_arc_discharge_and_compat() -> bool:
 	root.remove_child(match_node)
 	match_node.free()
 	return true
+
+
+func _test_level_2_5_static_cling_magnetic_field_and_compat() -> bool:
+	var manager := CampaignManager.new(TEST_SAVE_PATH)
+	var world_1 := manager.get_world("world_01")
+	var level_1_1 := manager.get_level("w1_l01")
+	var world_2 := manager.get_world("world_02")
+	var level_2_3 := manager.get_level("w2_l03")
+	var level_2_4 := manager.get_level("w2_l04")
+	var level_2_5 := manager.get_level("w2_l05")
+	if world_2 == null or level_2_5 == null:
+		push_error("Missing world_02 or w2_l05 in CampaignManager.")
+		return false
+
+	var match_packed := load(PONG_MATCH_SCENE_PATH) as PackedScene
+	var match_node := match_packed.instantiate() as MatchController
+	root.add_child(match_node)
+	match_node.configure_campaign_level(world_2, level_2_5)
+
+	var ai_pad := match_node.get_node_or_null("AIPaddle") as AIPaddle
+	var ball := match_node.get_node_or_null("Ball") as Ball
+	var arena := match_node.get_node_or_null("Arena") as Arena
+	var hazard_mgr := match_node.get_environment_hazard_manager()
+	var theme_renderer := match_node.get_theme_renderer()
+	var pu_mgr := match_node.get_power_up_manager()
+	var hud := match_node.get_node_or_null("HUDLayer/MatchHUD") as MatchHUD
+	var haz_hud_lbl := hud.get_node_or_null("%HazardStatusLabel") as Label if hud != null else null
+
+	if ai_pad == null or ball == null or arena == null or hazard_mgr == null or theme_renderer == null:
+		push_error("Missing core nodes or EnvironmentHazardManager in PongMatch for w2_l05.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 1. Verify Level 2-5 AI & Ball tuning, disabled rally accel / power-ups, and cyan+violet theme.
+	if (
+		not is_equal_approx(ai_pad.max_speed, 226.0)
+		or not is_equal_approx(ai_pad.reaction_smoothing, 10.2)
+		or not is_equal_approx(ai_pad.reaction_dead_zone, 8.0)
+		or not is_equal_approx(ai_pad.reaction_delay, 0.04)
+		or not is_equal_approx(ai_pad.prediction_accuracy, 0.44)
+		or not is_equal_approx(ai_pad.mistake_probability, 0.04)
+	):
+		push_error("Level 2-5 AI tuning mismatch.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.starting_speed, 230.0) or not is_equal_approx(ball.speed_increment, 12.5):
+		push_error("Level 2-5 Ball tuning mismatch.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if ball.is_rally_acceleration_enabled() or (pu_mgr != null and pu_mgr.is_enabled()):
+		push_error("Level 2-5 must keep rally acceleration and power-ups disabled.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not hazard_mgr.is_enabled() or hazard_mgr.get_hazard_type() != "magnetic_field" or hazard_mgr.get_state_name() != "NORMAL" or not is_equal_approx(hazard_mgr.get_state_timer(), 8.0):
+		push_error("Level 2-5 must start EnvironmentHazardManager in NORMAL with 8.0s initial delay for magnetic_field.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if haz_hud_lbl == null or not haz_hud_lbl.visible or not haz_hud_lbl.text.contains("FIELD STABLE"):
+		push_error("MatchHUD did not display initial FIELD STABLE status for w2_l05, got '%s'." % (haz_hud_lbl.text if haz_hud_lbl != null else "<null>"))
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 2. Hazard timers must NOT tick during READY_SERVE.
+	match_node.step_match(match_node.serve_countdown_seconds * 0.5)
+	if hazard_mgr.get_state_name() != "NORMAL" or not is_equal_approx(hazard_mgr.get_state_timer(), 8.0):
+		push_error("Magnetic Field timers must not advance during READY_SERVE countdown.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	var state_trace: Array[String] = []
+	hazard_mgr.hazard_state_changed.connect(func(st_name: String, _info: Dictionary) -> void:
+		if state_trace.is_empty() or state_trace[state_trace.size() - 1] != st_name:
+			state_trace.append(st_name)
+	)
+
+	_advance_to_playing(match_node)
+
+	# 3. Step 7.9s -> still NORMAL, zero magnetic pole/zone, ball unaffected at center or near pole offset.
+	var normal_dir := Vector2(cos(deg_to_rad(10.0)), sin(deg_to_rad(10.0))).normalized()
+	ball.set_direction(normal_dir)
+	for _i in range(79):
+		ball.global_position = Vector2(arena.get_center().x, arena.get_center().y - 70.0)
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "NORMAL" or hazard_mgr.get_magnetic_pole_position() != Vector2.ZERO or not ball.get_direction().is_equal_approx(normal_dir):
+		push_error("Magnetic attraction must not apply during NORMAL phase.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 4. Step +0.1s (8.0s total) -> WARNING (1.5s), resolves Cycle 1 upper midfield pole, HUD & visuals updated, ball NOT pulled during WARNING.
+	ball.global_position = arena.get_center()
+	match_node.step_match(0.1)
+	var warn_pole := hazard_mgr.get_magnetic_pole_position()
+	var warn_zone := hazard_mgr.get_hazard_zone_rect()
+	var playfield := arena.get_playfield_rect()
+	if hazard_mgr.get_state_name() != "WARNING" or not is_equal_approx(hazard_mgr.get_state_timer(), 1.5) or warn_pole == Vector2.ZERO:
+		push_error("Expected WARNING (1.5s) with upcoming magnetic pole at 8.0s active gameplay.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if warn_pole.y >= arena.get_center().y:
+		push_error("Expected Cycle 1 pole in upper midfield, got %s." % str(warn_pole))
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if warn_zone.position.x < playfield.position.x + 48.0 or warn_zone.end.x > playfield.end.x - 48.0 or warn_zone.position.y < playfield.position.y + 20.0 or warn_zone.end.y > playfield.end.y - 20.0:
+		push_error("Magnetic Field zone violated safe paddle or wall clearances: %s" % str(warn_zone))
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	ball.set_direction(normal_dir)
+	ball.global_position = warn_pole + Vector2(0.0, 26.0)
+	match_node.step_match(0.1)
+	if not ball.get_direction().is_equal_approx(normal_dir):
+		push_error("Magnetic attraction must NOT apply during WARNING.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if haz_hud_lbl == null or not haz_hud_lbl.text.contains("MAGNETIC WARNING"):
+		push_error("MatchHUD did not display MAGNETIC WARNING status, got '%s'." % (haz_hud_lbl.text if haz_hud_lbl != null else "<null>"))
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Pause mid-WARNING freezes timer.
+	var warn_rem := hazard_mgr.get_state_timer()
+	match_node.pause_match()
+	match_node.step_match(5.0)
+	if hazard_mgr.get_state_name() != "WARNING" or not is_equal_approx(hazard_mgr.get_state_timer(), warn_rem):
+		push_error("Pause mid-WARNING must freeze Magnetic Field timer.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.resume_match()
+
+	# 5. Step remaining 1.4s -> ACTIVE (3.0s), Cycle 1, exact same pole as WARNING, normal speed preserved.
+	for _i in range(14):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	var active_pole := hazard_mgr.get_magnetic_pole_position()
+	if hazard_mgr.get_state_name() != "ACTIVE" or not is_equal_approx(hazard_mgr.get_state_timer(), 3.0) or hazard_mgr.get_cycle_count() != 1 or not active_pole.is_equal_approx(warn_pole):
+		push_error("Expected ACTIVE (3.0s) Cycle 1 with matching WARNING pole.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.get_environment_speed_multiplier(), 1.0) or not is_equal_approx(ball.get_effective_speed(), 230.0):
+		push_error("STATIC CLING must preserve ball speed (1.0x / 230.0).")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not haz_hud_lbl.text.contains("STATIC CLING ACTIVE"):
+		push_error("MatchHUD did not display STATIC CLING ACTIVE status, got '%s'." % haz_hud_lbl.text)
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 6. Ball outside active magnetic field stays completely unaffected.
+	var out_dir := Vector2(cos(deg_to_rad(8.0)), sin(deg_to_rad(8.0))).normalized()
+	ball.set_direction(out_dir)
+	ball.global_position = arena.get_center() # 96px from upper pole (> 72+5 radius)
+	match_node.step_match(0.05)
+	if hazard_mgr.is_ball_in_magnetic_field() or not ball.get_direction().is_equal_approx(out_dir):
+		push_error("Ball outside active magnetic field must remain completely unaffected.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 7. Smooth gradual curve toward pole (L->R), preserving speed and horizontal direction, and clamping <= 18 deg.
+	ball.set_direction(Vector2.RIGHT)
+	ball.global_position = active_pole + Vector2(-24.0, 32.0) # below upper pole -> curves upward (dir.y < 0)
+	match_node.step_match(0.05)
+	var dir_step1 := ball.get_direction()
+	var step1_angle := absf(rad_to_deg(atan2(dir_step1.y, absf(dir_step1.x))))
+	if dir_step1.x <= 0.0 or dir_step1.y >= 0.0 or step1_angle >= 3.0:
+		push_error("Magnetic curve must be gradual per physics step (no instantaneous snap), preserving +X: %s (angle %.2f)." % [str(dir_step1), step1_angle])
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not is_equal_approx(ball.get_effective_speed(), 230.0) or not is_equal_approx(ball.velocity.length(), 230.0):
+		push_error("Magnetic attraction must preserve effective ball speed (230.0).")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Continue curving inside zone across multiple steps -> bends further toward pole, never exceeds 18.0 deg total.
+	var prev_y_dir := dir_step1.y
+	for _i in range(40):
+		ball.global_position = active_pole + Vector2(0.0, 32.0)
+		match_node.step_match(0.05)
+	var curved_dir := ball.get_direction()
+	var total_dev := hazard_mgr.get_cycle_deviation_deg()
+	if curved_dir.y >= prev_y_dir or curved_dir.x <= 0.0 or total_dev > 18.001:
+		push_error("Magnetic pull failed to curve further or exceeded 18 deg cap: dir=%s total_dev=%.2f." % [str(curved_dir), total_dev])
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Leaving zone stops attraction immediately without snapping back or compounding.
+	ball.global_position = arena.get_center()
+	match_node.step_match(0.1)
+	if hazard_mgr.is_ball_in_magnetic_field() or not ball.get_direction().is_equal_approx(curved_dir):
+		push_error("Exiting magnetic field must stop attraction cleanly without snapping back or compounding.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Pause mid-ACTIVE freezes timer.
+	var active_rem := hazard_mgr.get_state_timer()
+	match_node.pause_match()
+	match_node.step_match(4.0)
+	if hazard_mgr.get_state_name() != "ACTIVE" or not is_equal_approx(hazard_mgr.get_state_timer(), active_rem):
+		push_error("Pause mid-ACTIVE must freeze Magnetic Field timer.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.resume_match()
+
+	# 8. Complete remaining ACTIVE -> RECOVERY (6.5s), clears active pole & HUD shows FIELD RECOVERING.
+	for _i in range(10):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "RECOVERY" or not is_equal_approx(hazard_mgr.get_state_timer(), 6.5) or hazard_mgr.get_magnetic_pole_position() != Vector2.ZERO:
+		push_error("Expected RECOVERY (6.5s) with cleared pole after ACTIVE ends.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if not haz_hud_lbl.text.contains("FIELD RECOVERING"):
+		push_error("MatchHUD did not display FIELD RECOVERING status, got '%s'." % haz_hud_lbl.text)
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 9. Complete 6.5s RECOVERY -> Cycle 2 WARNING -> ACTIVE at alternating LOWER pole, test R->L curve + modifier compatibility.
+	for _i in range(65):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	var cycle2_warn_pole := hazard_mgr.get_magnetic_pole_position()
+	if hazard_mgr.get_state_name() != "WARNING" or cycle2_warn_pole == Vector2.ZERO or cycle2_warn_pole.y <= arena.get_center().y:
+		push_error("Expected Cycle 2 WARNING at alternating lower midfield pole, got %s." % str(cycle2_warn_pole))
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	for _i in range(15):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	var cycle2_pole := hazard_mgr.get_magnetic_pole_position()
+	if hazard_mgr.get_state_name() != "ACTIVE" or hazard_mgr.get_cycle_count() != 2 or not cycle2_pole.is_equal_approx(cycle2_warn_pole):
+		push_error("Expected Cycle 2 ACTIVE with matching lower midfield pole.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	if state_trace != ["WARNING", "ACTIVE", "RECOVERY", "NORMAL", "WARNING", "ACTIVE"]:
+		push_error("Unexpected Magnetic Field 4-state transition trace: %s" % str(state_trace))
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Verify R->L travel above lower pole curves downward (+Y), preserves -X and composes cleanly with Power-up + Boss multipliers.
+	ball.set_speed_multiplier(1.28)
+	ball.set_boss_ball_modifier(2.0, "electric_rail", Color(1.0, 0.88, 0.16, 1.0), true, 1)
+	var modded_expected_speed := minf(230.0 * 1.28 * 2.0, ball.get_effective_speed_ceiling())
+	ball.set_direction(Vector2.LEFT)
+	ball.global_position = cycle2_pole + Vector2(20.0, -30.0) # above lower pole -> curves downward (+Y)
+	for _i in range(8):
+		ball.global_position = cycle2_pole + Vector2(0.0, -30.0)
+		match_node.step_match(0.05)
+	var rl_dir := ball.get_direction()
+	if rl_dir.x >= 0.0 or rl_dir.y <= 0.0 or not is_equal_approx(ball.get_effective_speed(), modded_expected_speed) or hazard_mgr.get_cycle_deviation_deg() > 18.001:
+		push_error("R->L magnetic pull or modifier compatibility failed: dir=%s speed=%.2f expected=%.2f" % [str(rl_dir), ball.get_effective_speed(), modded_expected_speed])
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	ball.reset_power_up_modifiers()
+	ball.reset_boss_ball_modifier()
+
+	# 10. Point scored mid-ACTIVE resets pole/deviation and enters RECOVERY; freezes during POINT_SCORED + READY_SERVE.
+	match_node.score_point(true)
+	if hazard_mgr.get_state_name() != "RECOVERY" or hazard_mgr.get_magnetic_pole_position() != Vector2.ZERO or not is_equal_approx(hazard_mgr.get_cycle_deviation_deg(), 0.0):
+		push_error("Scoring a point mid-ACTIVE must enter RECOVERY and clear pole/deviation.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	var rec_rem := hazard_mgr.get_state_timer()
+	match_node.step_match(match_node.point_pause_seconds + match_node.serve_countdown_seconds * 0.5)
+	if not is_equal_approx(hazard_mgr.get_state_timer(), rec_rem):
+		push_error("Magnetic Field timers must stay frozen during POINT_SCORED and READY_SERVE.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# Reduced effects + Restart + Match End cleanup.
+	_advance_to_playing(match_node)
+	match_node.set_reduced_effects(true)
+	for _i in range(80):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "ACTIVE" or theme_renderer.get_quality_mode() != WorldThemeData.QualityTier.REDUCED:
+		push_error("Reduced-effects mode failed during Level 2-5 lifecycle.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	ball.set_direction(Vector2.RIGHT)
+	ball.global_position = hazard_mgr.get_magnetic_pole_position() + Vector2(0.0, 28.0)
+	match_node.step_match(0.05)
+	if ball.get_direction().y >= 0.0:
+		push_error("Reduced-effects mode must preserve magnetic physics attraction.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	match_node.set_reduced_effects(false)
+
+	match_node.start_new_match()
+	if hazard_mgr.get_state_name() != "NORMAL" or not is_equal_approx(hazard_mgr.get_state_timer(), 8.0) or hazard_mgr.get_cycle_count() != 0:
+		push_error("Restarting w2_l05 must reset Magnetic Field to NORMAL (8.0s) and cycle 0.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	_advance_to_playing(match_node)
+	for _i in range(95):
+		ball.global_position = arena.get_center()
+		match_node.step_match(0.1)
+	if hazard_mgr.get_state_name() != "ACTIVE":
+		push_error("Failed reaching ACTIVE before match end cleanup check on w2_l05.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+	for _p in range(match_node.target_score):
+		_advance_to_playing(match_node)
+		match_node.score_point(true)
+	if hazard_mgr.is_enabled() or hazard_mgr.get_magnetic_pole_position() != Vector2.ZERO or bool(theme_renderer.get_hazard_visual_state().get("enabled", false)) or (haz_hud_lbl != null and haz_hud_lbl.visible):
+		push_error("Match end on w2_l05 must disable hazard manager, clear pole/visuals, and hide HazardStatusLabel.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	# 11. Isolation checks: Power Surge (2-3), Conduit Break (2-4), Quick Match, and World 1 remain unaffected.
+	match_node.configure_campaign_level(world_2, level_2_3)
+	if hazard_mgr.get_hazard_type() != "power_grid_surge":
+		push_error("Level 2-3 must still configure power_grid_surge cleanly.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	match_node.configure_campaign_level(world_2, level_2_4)
+	if hazard_mgr.get_hazard_type() != "arc_discharge":
+		push_error("Level 2-4 must still configure arc_discharge cleanly.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	match_node.configure_quick_match()
+	_advance_to_playing(match_node)
+	match_node.step_match(12.0)
+	if hazard_mgr.is_enabled() or (haz_hud_lbl != null and haz_hud_lbl.visible):
+		push_error("Quick Match leaked Magnetic Field state.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	match_node.configure_campaign_level(world_1, level_1_1)
+	_advance_to_playing(match_node)
+	match_node.step_match(12.0)
+	if hazard_mgr.is_enabled():
+		push_error("World 1 levels must remain completely isolated from Magnetic Field.")
+		root.remove_child(match_node)
+		match_node.free()
+		return false
+
+	root.remove_child(match_node)
+	match_node.free()
+	return true
+
 
